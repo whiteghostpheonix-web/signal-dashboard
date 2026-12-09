@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Modal } from './Modal.jsx';
 import { ImageUploader } from './ImageUploader.jsx';
 import { api } from '../config.js';
+import CaptureScanner from './CaptureScanner.jsx';
 
 export function ResellerForm({ email, onClose, onSuccess, toast }) {
   const [form, setForm] = useState({
@@ -66,8 +67,8 @@ export function ResellerForm({ email, onClose, onSuccess, toast }) {
             <label className="field"><span>Phone</span>
               <input value={form.phone} onChange={e => upd('phone', e.target.value)} /></label>
             <label className="field"><span>National ID (NIN)</span>
-              <input value={form.nin} onChange={e => upd('nin', e.target.value.toUpperCase())}
-                onBlur={e => checkNin(e.target.value)} placeholder="CM8901234567890" />
+              <div className="capture-field-row"><input value={form.nin} onChange={e => upd('nin', e.target.value.toUpperCase())}
+                onBlur={e => checkNin(e.target.value)} placeholder="CM8901234567890" /><CaptureScanner mode="nin" label="reseller NIN" onChange={value => { upd('nin', value); checkNin(value); }} /></div>
               {ninStatus === 'valid' && <small style={{color: 'green'}}>✅ Valid</small>}
               {ninStatus && ninStatus !== 'valid' && <small style={{color: 'red'}}>{ninStatus}</small>}
             </label>
