@@ -87,3 +87,25 @@ tr:last-child td { border-bottom: none; }
 .plan-preview table { min-width: auto; font-size: 13px; }
 .photo-thumbnail { width: 60px; height: 60px; object-fit: cover; border-radius: 6px; margin: 2px; cursor: pointer; }
 .kyc-photos { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+
+
+/* Camera scanner controls added without changing existing admin dashboard styling. */
+.capture-field-row { display:flex; align-items:stretch; gap:8px; min-width:0; }
+.capture-field-row > input { flex:1 1 auto; min-width:0; }
+.capture-scan-button { flex:0 0 auto; min-width:76px; min-height:40px; padding:8px 12px; border:1px solid #cbd9eb; border-radius:8px; color:#174b87; background:#f2f7ff; font-size:12px; font-weight:700; }
+.capture-scan-button:hover { border-color:#7da9e4; background:#e7f0ff; }
+.capture-field-error { display:block; margin-top:6px; color:#b42318; font-size:11px; }
+.capture-scanner-overlay { position:fixed; inset:0; z-index:11000; display:grid; place-items:center; padding:16px; background:rgba(5,16,34,.78); }
+.capture-scanner-panel { width:min(100%,560px); overflow:hidden; border:1px solid #dce6f3; border-radius:16px; background:#fff; box-shadow:0 24px 80px #061a3b66; }
+.capture-scanner-header { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:15px 18px; color:#102b54; }
+.capture-scanner-header strong,.capture-scanner-header small { display:block; }
+.capture-scanner-header strong { font-size:15px; }
+.capture-scanner-header small { margin-top:4px; color:#718096; font-size:11px; }
+.capture-scanner-close { width:40px; height:40px; border:0; border-radius:50%; color:#294361; background:#eef3fa; font-size:25px; }
+.capture-scanner-preview { position:relative; width:100%; aspect-ratio:4/3; overflow:hidden; background:#050b14; }
+.capture-scanner-preview video { width:100%; height:100%; object-fit:cover; }
+.capture-scanner-guide { position:absolute; inset:23% 8%; border:2px solid #fff; border-radius:10px; box-shadow:0 0 0 999px #0003; pointer-events:none; }
+.capture-scanner-status { min-height:42px; margin:0; padding:12px 18px 4px; color:#344761; font-size:12px; line-height:1.5; }
+.capture-scanner-actions { display:flex; justify-content:flex-end; gap:9px; padding:10px 18px 4px; }
+.capture-scanner-note { margin:0; padding:8px 18px 16px; color:#718096; font-size:10px; line-height:1.5; }
+@media(max-width:460px){.capture-field-row{flex-wrap:wrap}.capture-field-row>input{flex-basis:100%}.capture-scan-button{width:100%}.capture-scanner-overlay{padding:0;align-items:end}.capture-scanner-panel{border-radius:16px 16px 0 0}}
