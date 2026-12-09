@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Modal } from './Modal.jsx';
 import { ImageUploader } from './ImageUploader.jsx';
 import { api } from '../config.js';
+import CaptureScanner from './CaptureScanner.jsx';
 
 const emptyCustomer = {
   full_name: '', phone: '', nin: '', dob: '', address: '',
@@ -97,8 +98,8 @@ export function CustomerForm({ imei, onClose, onSuccess, toast }) {
             <label className="field"><span>Phone</span>
               <input value={customer.phone} onChange={e => updC('phone', e.target.value)} /></label>
             <label className="field"><span>National ID (NIN) *</span>
-              <input value={customer.nin} onChange={e => updC('nin', e.target.value.toUpperCase())}
-                onBlur={e => checkNin(e.target.value)} placeholder="CM8901234567890" />
+              <div className="capture-field-row"><input value={customer.nin} onChange={e => updC('nin', e.target.value.toUpperCase())}
+                onBlur={e => checkNin(e.target.value)} placeholder="CM8901234567890" /><CaptureScanner mode="nin" label="customer NIN" onChange={value => { updC('nin', value); checkNin(value); }} /></div>
               {ninStatus === 'valid' && <small style={{color: 'green'}}>✅ Valid Uganda NIN</small>}
               {ninStatus && ninStatus !== 'valid' && <small style={{color: 'red'}}>{ninStatus}</small>}
               {!ninStatus && <small style={{color: '#999', fontSize: 11}}>Format: CM/CF + 12 characters</small>}
@@ -144,8 +145,8 @@ export function CustomerForm({ imei, onClose, onSuccess, toast }) {
                 <label className="field"><span>Phone</span>
                   <input value={guarantors[i].phone} onChange={e => updG(i, 'phone', e.target.value)} /></label>
                 <label className="field"><span>National ID (NIN)</span>
-                  <input value={guarantors[i].nin} onChange={e => updG(i, 'nin', e.target.value.toUpperCase())}
-                    placeholder="CM8901234567890" /></label>
+                  <div className="capture-field-row"><input value={guarantors[i].nin} onChange={e => updG(i, 'nin', e.target.value.toUpperCase())}
+                    placeholder="CM8901234567890" /><CaptureScanner mode="nin" label={`guarantor ${i + 1} NIN`} onChange={value => updG(i, 'nin', value)} /></div></label>
                 <label className="field"><span>Relationship</span>
                   <input value={guarantors[i].relationship} onChange={e => updG(i, 'relationship', e.target.value)} /></label>
                 <label className="field"><span>Occupation</span>
