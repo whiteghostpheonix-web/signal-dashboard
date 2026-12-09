@@ -2,11 +2,29 @@ import React, { useState, useEffect } from 'react';
 import { Modal } from './Modal.jsx';
 import { api } from '../config.js';
 import QRCode from 'qrcode';
+import CaptureScanner from './CaptureScanner.jsx';
 
 const APK_URL = 'https://device-finance-api.whiteghostpheonix.workers.dev/download/apk/signal-dpc-v0.2.1-alpha.apk';
 const APK_CHECKSUM = '3z6gmORVcNig21inY3AP3iV8SSinu0GuIZpNLYEWM2I';
 const COMPONENT = 'ug.co.signalelectronics.devicefinance/.SignalDeviceAdminReceiver';
 const SERVER_URL = 'https://device-finance-api.whiteghostpheonix.workers.dev';
+
+function isValidImei(value) {
+  const digits = String(value || '').replace(/\D/g, '');
+  if (!/^\d{15}$/.test(digits)) return false;
+  let sum = 0;
+  for (let i = 0; i < digits.length; i += 1) {
+    let digit = Number(digits[i]);
+    if (i % 2 === 1) { digit *= 2; if (digit > 9) digit -= 9; }
+    sum += digit;
+  }
+  return sum % 10 === 0;
+}
+function isValidDeviceIdentifier(value) {
+  const id = String(value || '').trim();
+  if (/^\d+$/.test(id)) return isValidImei(id);
+  return /^[A-Za-z0-9._-]{8,64}$/.test(id);
+}
 
 function buildPayload(imei, planId, startDate) {
   const extras = { server_url: SERVER_URL };
@@ -49,6 +67,7 @@ export function AddDeviceForm({ onClose, onSuccess, toast }) {
 
   async function register() {
     if (!imei) return toast('IMEI required', 'error');
+    if (!isValidDeviceIdentifier(imei)) return toast('Enter a valid 15-digit IMEI or an Android ID.', 'error');
     setBusy(true);
     setErr(null);
     try {
@@ -87,7 +106,8 @@ export function AddDeviceForm({ onClose, onSuccess, toast }) {
 
           <div className="form-grid">
             <label className="field"><span>Device IMEI / Android ID *</span>
-              <input value={imei} onChange={e => setImei(e.target.value)} placeholder="e.g. 841bd7e1c2e5e1c0" required /></label>
+              <div className="capture-field-row"><input value={imei} onChange={e => setImei(e.target.value.trim())} placeholder="15-digit IMEI or Android ID" required /><CaptureScanner mode="imei" label="device IMEI" onChange={setImei}/></div>
+              {imei && !isValidDeviceIdentifier(imei) && <small className="capture-field-error">A numeric IMEI must be 15 digits and pass its checksum.</small>}</label>
             <label className="field"><span>Customer Phone</span>
               <input value={phone} onChange={e => setPhone(e.target.value)} placeholder="+256 7XX XXX XXX" /></label>
           </div>
