@@ -23,7 +23,7 @@ function isValidImei(value) {
 function isValidDeviceIdentifier(value) {
   const id = String(value || '').trim();
   if (/^\d+$/.test(id)) return isValidImei(id);
-  return /^[A-Za-z0-9._-]{8,64}$/.test(id);
+  return /^[A-Za-z0-9._:-]{6,32}$/.test(id);
 }
 
 function buildPayload(imei, planId, startDate) {
