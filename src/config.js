@@ -1,16 +1,12 @@
-export const CF_ACCESS_CLIENT_ID = '0eb18a2d45d18039dd0e7790bf4e4a2c.access';
-export const CF_ACCESS_CLIENT_SECRET = 'cfast_vab92laUqURYmDI8rQhmoOoXtXi6px1WRm9kaM9Rd06f08c7';
 export const API_BASE = 'https://device-finance-api.whiteghostpheonix.workers.dev';
 
 export function authHeaders() {
-  return {
-    'CF-Access-Client-Id': CF_ACCESS_CLIENT_ID,
-    'CF-Access-Client-Secret': CF_ACCESS_CLIENT_SECRET,
-  };
+  const token = sessionStorage.getItem('signal_admin_token') || '';
+  return token ? { Authorization: 'Bearer ' + token } : {};
 }
 
 export async function api(path, opts = {}) {
-  const r = await fetch(`${API_BASE}${path}`, {
+  const r = await fetch(API_BASE + path, {
     ...opts,
     headers: {
       'Content-Type': 'application/json',
@@ -29,7 +25,7 @@ export async function api(path, opts = {}) {
         detail = (await r.text()).slice(0, 200);
       }
     } catch (_) { detail = 'unknown response'; }
-    const err = new Error(`HTTP ${r.status}: ${detail}`);
+    const err = new Error('HTTP ' + r.status + ': ' + detail);
     err.status = r.status;
     err.detail = detail;
     throw err;

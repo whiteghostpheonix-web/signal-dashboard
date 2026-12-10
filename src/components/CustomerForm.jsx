@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Modal } from './Modal.jsx';
 import { ImageUploader } from './ImageUploader.jsx';
 import { api } from '../config.js';
+import { DocumentScanner } from './DocumentScanner.jsx';
 
 const emptyCustomer = {
   full_name: '', phone: '', nin: '', dob: '', address: '',
@@ -99,6 +100,11 @@ export function CustomerForm({ imei, onClose, onSuccess, toast }) {
             <label className="field"><span>National ID (NIN) *</span>
               <input value={customer.nin} onChange={e => updC('nin', e.target.value.toUpperCase())}
                 onBlur={e => checkNin(e.target.value)} placeholder="CM8901234567890" />
+              <DocumentScanner mode="id" onResult={result => {
+                if (result.nin) updC('nin', result.nin);
+                if (result.full_name) updC('full_name', result.full_name);
+                if (result.dob) updC('dob', result.dob);
+              }} />
               {ninStatus === 'valid' && <small style={{color: 'green'}}>✅ Valid Uganda NIN</small>}
               {ninStatus && ninStatus !== 'valid' && <small style={{color: 'red'}}>{ninStatus}</small>}
               {!ninStatus && <small style={{color: '#999', fontSize: 11}}>Format: CM/CF + 12 characters</small>}

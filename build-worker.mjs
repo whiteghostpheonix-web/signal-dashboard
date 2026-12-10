@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 
-const distDir = './public';
+const distDir = './dist';
 const files = {};
 
 function walk(dir, prefix = '') {

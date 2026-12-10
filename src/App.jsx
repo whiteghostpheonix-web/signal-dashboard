@@ -16,8 +16,6 @@ export default function App() {
   const [devices, setDevices] = useState([]);
   const [plans, setPlans] = useState([]);
   const [resellers, setResellers] = useState([]);
-  const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
   const [selected, setSelected] = useState(null);
   const [showAddDevice, setShowAddDevice] = useState(false);
   const [showCreatePlan, setShowCreatePlan] = useState(false);
@@ -29,6 +27,13 @@ export default function App() {
   const [qrDevice, setQrDevice] = useState(null);
   const [toasts, setToasts] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [authToken, setAuthToken] = useState(() => sessionStorage.getItem('signal_admin_token') || '');
+  const [adminEmail, setAdminEmail] = useState(() => sessionStorage.getItem('signal_admin_email') || '');
+  const [admin, setAdmin] = useState(null);
+  const [otp, setOtp] = useState('');
+  const [otpSent, setOtpSent] = useState(false);
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState('');
 
   function toast(message, type = 'info') {
     const id = Date.now() + Math.random();
@@ -41,35 +46,119 @@ export default function App() {
     try {
       const [s, d] = await Promise.all([api('/api/dashboard/summary'), api('/api/dashboard/devices')]);
       setSummary(s); setDevices(Array.isArray(d) ? d : []);
-    } catch (e) { toast('Failed to load: ' + e.message, 'error'); }
-    finally { setLoading(false); }
+    } catch (e) {
+      if (e.status === 401) {
+        sessionStorage.removeItem('signal_admin_token');
+        sessionStorage.removeItem('signal_admin_email');
+        setAuthToken('');
+        setAdmin(null);
+        setAuthError('Your admin session expired. Sign in again.');
+      } else toast('Failed to load: ' + e.message, 'error');
+    } finally { setLoading(false); }
   }
   async function loadPlans() { try { setPlans(await api('/api/plans') || []); } catch (_) {} }
   async function loadResellers() { try { setResellers(await api('/api/resellers') || []); } catch (_) {} }
 
-  useEffect(() => { load(); loadPlans(); loadResellers(); }, []);
+  useEffect(() => {
+    if (!authToken) { setLoading(false); return; }
+    let active = true;
+    api('/api/admin/me').then(result => {
+      if (!active) return;
+      setAdmin(result.admin || null);
+      load(); loadPlans(); loadResellers();
+    }).catch(() => {
+      if (!active) return;
+      sessionStorage.removeItem('signal_admin_token');
+      sessionStorage.removeItem('signal_admin_email');
+      setAuthToken('');
+      setAdmin(null);
+      setAuthError('Your admin session is no longer valid. Sign in again.');
+      setLoading(false);
+    });
+    return () => { active = false; };
+  }, [authToken]);
+
+  async function sendOtp(event) {
+    event.preventDefault();
+    setAuthBusy(true); setAuthError('');
+    try {
+      await api('/api/admin/request-otp', {
+        method: 'POST',
+        body: JSON.stringify({ email: adminEmail.trim().toLowerCase() }),
+      });
+      setAdminEmail(adminEmail.trim().toLowerCase());
+      sessionStorage.setItem('signal_admin_email', adminEmail.trim().toLowerCase());
+      setOtpSent(true);
+    } catch (e) { setAuthError(e.message); }
+    finally { setAuthBusy(false); }
+  }
+
+  async function verifyOtp(event) {
+    event.preventDefault();
+    setAuthBusy(true); setAuthError('');
+    try {
+      const result = await api('/api/admin/verify-otp', {
+        method: 'POST',
+        body: JSON.stringify({ email: adminEmail.trim().toLowerCase(), otp: otp.trim() }),
+      });
+      sessionStorage.setItem('signal_admin_token', result.token);
+      sessionStorage.setItem('signal_admin_email', result.admin?.email || adminEmail.trim().toLowerCase());
+      setAuthToken(result.token);
+      setAdminEmail(result.admin?.email || adminEmail.trim().toLowerCase());
+      setOtp('');
+    } catch (e) { setAuthError(e.message); }
+    finally { setAuthBusy(false); }
+  }
+
+  async function logout() {
+    try { if (authToken) await api('/api/admin/logout', { method: 'POST' }); } catch (_) {}
+    sessionStorage.removeItem('signal_admin_token');
+    sessionStorage.removeItem('signal_admin_email');
+    setAuthToken('');
+    setAdmin(null);
+    setOtp('');
+    setOtpSent(false);
+    setAuthError('');
+  }
 
   async function lockDevice(imei) {
     if (!confirm(`Lock device ${imei}?`)) return;
-    try { await api('/api/commands/lock', { method: 'POST', body: JSON.stringify({ imei, reason: 'admin_dashboard' }) });
+    try { await api('/api/admin/commands/lock', { method: 'POST', body: JSON.stringify({ imei, reason: 'admin_dashboard' }) });
       toast('Lock command sent', 'success'); load(); }
     catch (e) { toast('Lock failed: ' + e.message, 'error'); }
   }
   async function unlockDevice(imei) {
     if (!confirm(`Unlock device ${imei}?`)) return;
-    try { await api('/api/commands/unlock', { method: 'POST', body: JSON.stringify({ imei, reason: 'admin_dashboard' }) });
+    try { await api('/api/admin/commands/unlock', { method: 'POST', body: JSON.stringify({ imei, reason: 'admin_dashboard' }) });
       toast('Unlock command sent', 'success'); load(); }
     catch (e) { toast('Unlock failed: ' + e.message, 'error'); }
   }
 
-  const filtered = devices.filter(d => {
-    const q = search.toLowerCase();
-    const matchesSearch = !q || (d.imei || '').toLowerCase().includes(q) ||
-      (d.customer_name || '').toLowerCase().includes(q) ||
-      (d.customer_phone || '').toLowerCase().includes(q);
-    const matchesStatus = !statusFilter || d.status === statusFilter;
-    return matchesSearch && matchesStatus;
-  });
+  if (!authToken) return (
+    <div className="app">
+      <div className="card" style={{maxWidth: 440, margin: '72px auto', padding: 28}}>
+        <h1 style={{color: '#0f62fe', marginTop: 0}}>Signal Electronics — Admin</h1>
+        <p style={{color: '#666', fontSize: 14}}>Sign in with the one-time code sent to your registered admin email.</p>
+        {authError && <div className="error" role="alert">{authError}</div>}
+        <form onSubmit={otpSent ? verifyOtp : sendOtp}>
+          <label className="field"><span>Admin email</span>
+            <input type="email" autoComplete="email" required value={adminEmail}
+              onChange={e => setAdminEmail(e.target.value)} placeholder="admin@example.com" />
+          </label>
+          {otpSent && <label className="field"><span>6-digit email code</span>
+            <input inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6}
+              required value={otp} onChange={e => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))} />
+          </label>}
+          <div className="modal-actions">
+            <button type="submit" className="btn btn-primary" disabled={authBusy}>
+              {authBusy ? 'Please wait…' : otpSent ? 'Verify and sign in' : 'Send sign-in code'}
+            </button>
+            {otpSent && <button type="button" className="btn" onClick={() => { setOtpSent(false); setOtp(''); setAuthError(''); }}>Change email</button>}
+          </div>
+        </form>
+      </div>
+    </div>
+  );
 
   if (loading) return <div className="app"><div className="loading">Loading…</div></div>;
 
@@ -78,6 +167,8 @@ export default function App() {
       <div className="header">
         <h1>Signal Electronics — Admin</h1>
         <div className="header-actions">
+          <span style={{fontSize: 12, color: '#666'}}>{admin?.email || adminEmail}</span>
+          <button className="btn" onClick={logout}>Sign out</button>
           <button className="btn btn-primary" onClick={() => setShowAddDevice(true)}>+ Register Device</button>
           <button className="btn" onClick={() => { setEditPlanId(null); setShowCreatePlan(true); }}>+ New Plan</button>
           <button className="btn" onClick={() => { setEditResellerEmail(null); setShowResellerForm(true); }}>+ Add Reseller</button>
@@ -106,14 +197,6 @@ export default function App() {
           )}
 
           <div className="filters">
-            <input className="search" placeholder="Search IMEI, customer, phone…" value={search} onChange={e => setSearch(e.target.value)} />
-            <select className="btn" value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
-              <option value="">All statuses</option>
-              <option value="active">Active</option>
-              <option value="locked">Locked</option>
-              <option value="overdue">Overdue</option>
-              <option value="completed">Completed</option>
-            </select>
             <button className="btn" onClick={load}>Refresh</button>
           </div>
 
@@ -126,7 +209,7 @@ export default function App() {
                 </tr>
               </thead>
               <tbody>
-                {filtered.map(d => (
+                {devices.map(d => (
                   <tr key={d.imei} onClick={() => setSelected(d.imei)}>
                     <td style={{fontFamily: 'monospace', fontSize: 12}}>{d.imei}</td>
                     <td>{d.customer_name || '—'}<br/><span style={{color: '#999', fontSize: 11}}>{d.customer_phone}</span></td>
@@ -147,8 +230,8 @@ export default function App() {
                     </td>
                   </tr>
                 ))}
-                {filtered.length === 0 && (
-                  <tr><td colSpan="8" style={{padding: 40, textAlign: 'center', color: '#999'}}>No devices match</td></tr>
+                {devices.length === 0 && (
+                  <tr><td colSpan="8" style={{padding: 40, textAlign: 'center', color: '#999'}}>No devices yet</td></tr>
                 )}
               </tbody>
             </table>
