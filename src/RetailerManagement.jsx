@@ -13,7 +13,7 @@ function provisioningPayload(imei, planId, startDate, enrollmentToken, release) 
     'android.app.extra.PROVISIONING_DEVICE_ADMIN_PACKAGE_DOWNLOAD_LOCATION': release.apk_url,
     'android.app.extra.PROVISIONING_DEVICE_ADMIN_PACKAGE_CHECKSUM': release.sha256_base64,
     'android.app.extra.PROVISIONING_LEAVE_ALL_SYSTEM_APPS_ENABLED': true,
-    'android.app.extra.PROVISIONING_SKIP_ENCRYPTION': true,
+    'android.app.extra.PROVISIONING_SKIP_ENCRYPTION': false,
     'android.app.extra.PROVISIONING_SKIP_USER_SETUP': true,
     'android.app.extra.PROVISIONING_ADMIN_EXTRAS_BUNDLE': extras,
   };
