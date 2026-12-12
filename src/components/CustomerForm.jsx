@@ -102,8 +102,6 @@ export function CustomerForm({ imei, onClose, onSuccess, toast }) {
                 onBlur={e => checkNin(e.target.value)} placeholder="CM8901234567890" />
               <DocumentScanner mode="id" onResult={result => {
                 if (result.nin) updC('nin', result.nin);
-                if (result.full_name) updC('full_name', result.full_name);
-                if (result.dob) updC('dob', result.dob);
                 setNinStatus(null);
                 if (result.full_name) updC('full_name', result.full_name);
                 if (result.dob) updC('dob', result.dob);
