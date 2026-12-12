@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Modal } from './Modal.jsx';
 import { api } from '../config.js';
 import QRCode from 'qrcode';
+import { DocumentScanner } from './DocumentScanner.jsx';
 
 const APK_URL = 'https://device-finance-api.whiteghostpheonix.workers.dev/download/apk/signal-dpc-v0.2.5.apk';
 const APK_CHECKSUM = 'pDhJVU3m0seE9HJjzySe7FCG8WL3wQe7k8g2Y00Vyqk=';
@@ -93,6 +94,7 @@ export function AddDeviceForm({ onClose, onSuccess, toast }) {
             <label className="field"><span>Device IMEI / Android ID *</span>
               <input value={imei} onChange={e => setImei(e.target.value.trim())} placeholder="15-digit IMEI or Android ID" autoComplete="off" required />
               <small className="field-hint">Enter the phone’s IMEI or Android ID. Duplicate identifiers are blocked.</small></label>
+            <DocumentScanner mode="imei" allowAndroidId label="Scan IMEI / Android ID" onResult={result => result.imei && setImei(result.imei)} />
             <label className="field"><span>Customer Phone</span>
               <input value={phone} onChange={e => setPhone(e.target.value)} placeholder="+256 7XX XXX XXX" /></label>
           </div>
