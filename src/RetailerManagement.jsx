@@ -19,6 +19,16 @@ function provisioningPayload(imei, planId, startDate, enrollmentToken, release) 
   };
 }
 const blank = { id: '', device_model: '', device_type: 'Smartphone', selling_price_ugx: '', plan_ids: [] };
+function validImei(value) {
+  if (!/^\\d{15}$/.test(value)) return false;
+  let sum = 0;
+  for (let i = 0; i < value.length; i++) {
+    let digit = Number(value[value.length - 1 - i]);
+    if (i % 2 === 1) { digit *= 2; if (digit > 9) digit -= 9; }
+    sum += digit;
+  }
+  return sum % 10 === 0;
+}
 function GuarantorCards({ guarantors = [] }) {
   if (!guarantors.length) return <p className="muted-workflow">No guarantors supplied.</p>;
   return <div className="guarantor-review-list">{guarantors.map((g, i) => <div className="guarantor-review-card" key={i}>
@@ -93,10 +103,12 @@ export default function RetailerManagement({ toast = () => {} }) {
     try {
       const release = await api('/api/apk/latest');
       if (release?.version !== '0.2.6' || !release?.apk_url || !release?.sha256_base64) throw new Error('Verified Signal DPC v0.2.6 is not published yet. Registration is paused until the signed release is available.');
+      const application = applications.find(item => item.id === id);
+      const planId = application?.plan_id || null;
       const tokenBytes = crypto.getRandomValues(new Uint8Array(32));
       const enrollmentToken = Array.from(tokenBytes, b => b.toString(16).padStart(2, '0')).join('');
       const startDate = new Date().toISOString().slice(0, 10);
-      const qrDataUrl = await QRCode.toDataURL(JSON.stringify(provisioningPayload(value, null, startDate, enrollmentToken, release)), { width: 420, margin: 2, errorCorrectionLevel: 'M' });
+      const qrDataUrl = await QRCode.toDataURL(JSON.stringify(provisioningPayload(value, planId, startDate, enrollmentToken, release)), { width: 420, margin: 2, errorCorrectionLevel: 'M' });
       const result = await api(`/api/admin/retailer/applications/${encodeURIComponent(id)}/register`, {
         method: 'POST', body: JSON.stringify({ imei: value, enrollment_token: enrollmentToken, start_date: startDate }),
       });
