@@ -104,6 +104,9 @@ export function CustomerForm({ imei, onClose, onSuccess, toast }) {
                 if (result.nin) updC('nin', result.nin);
                 if (result.full_name) updC('full_name', result.full_name);
                 if (result.dob) updC('dob', result.dob);
+                setNinStatus(null);
+                if (result.full_name) updC('full_name', result.full_name);
+                if (result.dob) updC('dob', result.dob);
               }} />
               {ninStatus === 'valid' && <small style={{color: 'green'}}>✅ Valid Uganda NIN</small>}
               {ninStatus && ninStatus !== 'valid' && <small style={{color: 'red'}}>{ninStatus}</small>}
