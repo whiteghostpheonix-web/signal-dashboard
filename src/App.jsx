@@ -3,6 +3,7 @@ import DeviceDetail from './DeviceDetail.jsx';
 import { AddDeviceForm } from './components/AddDeviceForm.jsx';
 import { CreatePlanForm } from './components/CreatePlanForm.jsx';
 import { AssignPlanForm } from './components/AssignPlanForm.jsx';
+import { DeviceWhitelistForm } from './components/DeviceWhitelistForm.jsx';
 import { CustomerForm } from './components/CustomerForm.jsx';
 import { ResellerForm } from './components/ResellerForm.jsx';
 import { QRCodeModal } from './components/QRCodeModal.jsx';
@@ -23,6 +24,7 @@ export default function App() {
   const [showResellerForm, setShowResellerForm] = useState(false);
   const [editResellerEmail, setEditResellerEmail] = useState(null);
   const [assignPlanDevice, setAssignPlanDevice] = useState(null);
+  const [whitelistDevice, setWhitelistDevice] = useState(null);
   const [kycDevice, setKycDevice] = useState(null);
   const [qrDevice, setQrDevice] = useState(null);
   const [toasts, setToasts] = useState([]);
@@ -226,6 +228,7 @@ export default function App() {
                         <button className="btn btn-sm" onClick={() => setQrDevice(d.imei)}>QR</button>
                         <button className="btn btn-sm" onClick={() => setKycDevice(d.imei)}>KYC</button>
                         <button className="btn btn-sm" onClick={() => setAssignPlanDevice(d.imei)}>Assign</button>
+                        <button className="btn btn-sm" onClick={() => setWhitelistDevice(d.imei)}>Apps</button>
                       </div>
                     </td>
                   </tr>
@@ -309,6 +312,7 @@ export default function App() {
           onSuccess={() => { loadResellers(); load(); }} toast={toast} />
       )}
       {assignPlanDevice && <AssignPlanForm imei={assignPlanDevice} onClose={() => setAssignPlanDevice(null)} onSuccess={load} toast={toast} />}
+      {whitelistDevice && <DeviceWhitelistForm imei={whitelistDevice} onClose={() => setWhitelistDevice(null)} onSuccess={load} toast={toast} />}
       {kycDevice && <CustomerForm imei={kycDevice} onClose={() => setKycDevice(null)} onSuccess={load} toast={toast} />}
       {qrDevice && <QRCodeModal imei={qrDevice} onClose={() => setQrDevice(null)} />}
 
