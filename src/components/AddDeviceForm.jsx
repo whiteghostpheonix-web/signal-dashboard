@@ -37,6 +37,8 @@ export function AddDeviceForm({ onClose, onSuccess, toast }) {
         body: JSON.stringify({
           imei, customer_name: name, customer_phone: phone,
           reseller_email: resellerEmail || undefined,
+          pending_plan_id: planId || undefined,
+          start_date: startDate,
         }),
       });
 
