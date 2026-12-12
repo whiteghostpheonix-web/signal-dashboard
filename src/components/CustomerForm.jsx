@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Modal } from './Modal.jsx';
 import { ImageUploader } from './ImageUploader.jsx';
+import { DocumentScanner } from './DocumentScanner.jsx';
 import { api } from '../config.js';
 
 const emptyCustomer = {
@@ -97,6 +98,11 @@ export function CustomerForm({ imei, onClose, onSuccess, toast }) {
               {ninStatus && ninStatus !== 'valid' && <small style={{color: 'red'}}>{ninStatus}</small>}
               {!ninStatus && <small style={{color: '#999', fontSize: 11}}>Format: CM/CF + 12 characters</small>}
             </label>
+            <DocumentScanner mode="id" label="Scan National ID" onResult={result => {
+              if (result.nin) { updC('nin', result.nin); checkNin(result.nin); }
+              if (result.full_name) updC('full_name', result.full_name);
+              if (result.dob) updC('dob', result.dob);
+            }} />
             <label className="field"><span>Date of Birth</span>
               <input type="date" value={customer.dob} onChange={e => updC('dob', e.target.value)} /></label>
             <label className="field"><span>Occupation</span>
