@@ -20,7 +20,7 @@ function provisioningPayload(imei, planId, startDate, enrollmentToken, release) 
 }
 const blank = { id: '', device_model: '', device_type: 'Smartphone', selling_price_ugx: '', plan_ids: [] };
 function validImei(value) {
-  if (!/^\\d{15}$/.test(value)) return false;
+  if (!/^\d{15}$/.test(value)) return false;
   let sum = 0;
   for (let i = 0; i < value.length; i++) {
     let digit = Number(value[value.length - 1 - i]);
@@ -98,7 +98,7 @@ export default function RetailerManagement({ toast = () => {} }) {
   }
   async function register(id) {
     const value = String(imei[id] || '').trim();
-    if (!/^\\d{15}$/.test(value)) { toast('Enter a valid 15-digit IMEI before registering.', 'error'); return; }
+    if (!validImei(value)) { toast('Enter a valid 15-digit IMEI with a correct check digit.', 'error'); return; }
     setBusy(true);
     try {
       const release = await api('/api/apk/latest');
