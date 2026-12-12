@@ -1,8 +1,34 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { api } from './config.js';
+import QRCode from 'qrcode';
 
 const ugx = n => `UGX ${Number(n || 0).toLocaleString('en-UG')}`;
+const SERVER_URL = 'https://device-finance-api.whiteghostpheonix.workers.dev';
+const DPC_COMPONENT = 'ug.co.signalelectronics.devicefinance/.SignalDeviceAdminReceiver';
+function provisioningPayload(imei, planId, startDate, enrollmentToken, release) {
+  const extras = { server_url: SERVER_URL, enrollment_token: enrollmentToken, imei, start_date: startDate };
+  if (planId) extras.pending_plan_id = String(planId);
+  return {
+    'android.app.extra.PROVISIONING_DEVICE_ADMIN_COMPONENT_NAME': DPC_COMPONENT,
+    'android.app.extra.PROVISIONING_DEVICE_ADMIN_PACKAGE_DOWNLOAD_LOCATION': release.apk_url,
+    'android.app.extra.PROVISIONING_DEVICE_ADMIN_PACKAGE_CHECKSUM': release.sha256_base64,
+    'android.app.extra.PROVISIONING_LEAVE_ALL_SYSTEM_APPS_ENABLED': true,
+    'android.app.extra.PROVISIONING_SKIP_ENCRYPTION': true,
+    'android.app.extra.PROVISIONING_SKIP_USER_SETUP': true,
+    'android.app.extra.PROVISIONING_ADMIN_EXTRAS_BUNDLE': extras,
+  };
+}
 const blank = { id: '', device_model: '', device_type: 'Smartphone', selling_price_ugx: '', plan_ids: [] };
+function validImei(value) {
+  if (!/^\d{15}$/.test(value)) return false;
+  let sum = 0;
+  for (let i = 0; i < value.length; i++) {
+    let digit = Number(value[value.length - 1 - i]);
+    if (i % 2 === 1) { digit *= 2; if (digit > 9) digit -= 9; }
+    sum += digit;
+  }
+  return sum % 10 === 0;
+}
 function GuarantorCards({ guarantors = [] }) {
   if (!guarantors.length) return <p className="muted-workflow">No guarantors supplied.</p>;
   return <div className="guarantor-review-list">{guarantors.map((g, i) => <div className="guarantor-review-card" key={i}>
@@ -26,6 +52,7 @@ export default function RetailerManagement({ toast = () => {} }) {
   const [reason, setReason] = useState({});
   const [busy, setBusy] = useState(false);
   const [selectedApp, setSelectedApp] = useState(null);
+  const [provisioning, setProvisioning] = useState(null);
   const [kycImages, setKycImages] = useState({});
   const [activeTab, setActiveTab] = useState('catalog');
 
@@ -70,10 +97,25 @@ export default function RetailerManagement({ toast = () => {} }) {
     finally { setBusy(false); }
   }
   async function register(id) {
-    const value = String(imei[id] || '').trim(); if (!value) { toast('Enter the IMEI to register this device.', 'error'); return; }
+    const value = String(imei[id] || '').trim();
+    if (!validImei(value)) { toast('Enter a valid 15-digit IMEI with a correct check digit.', 'error'); return; }
     setBusy(true);
-    try { const result = await api(`/api/admin/retailer/applications/${encodeURIComponent(id)}/register`, { method: 'POST', body: JSON.stringify({ imei: value }) }); toast(`Device registered. Retailer commission: ${ugx(result.commission_amount_ugx)}.`, 'success'); await load(); }
-    catch (e) { toast(`Device registration failed: ${e.message}`, 'error'); }
+    try {
+      const release = await api('/api/apk/latest');
+      if (release?.version !== '0.2.6' || !release?.apk_url || !release?.sha256_base64) throw new Error('Verified Signal DPC v0.2.6 is not published yet. Registration is paused until the signed release is available.');
+      const application = applications.find(item => item.id === id);
+      const planId = application?.plan_id || null;
+      const tokenBytes = crypto.getRandomValues(new Uint8Array(32));
+      const enrollmentToken = Array.from(tokenBytes, b => b.toString(16).padStart(2, '0')).join('');
+      const startDate = new Date().toISOString().slice(0, 10);
+      const qrDataUrl = await QRCode.toDataURL(JSON.stringify(provisioningPayload(value, planId, startDate, enrollmentToken, release)), { width: 420, margin: 2, errorCorrectionLevel: 'M' });
+      const result = await api(`/api/admin/retailer/applications/${encodeURIComponent(id)}/register`, {
+        method: 'POST', body: JSON.stringify({ imei: value, enrollment_token: enrollmentToken, start_date: startDate }),
+      });
+      setProvisioning({ imei: result.device_imei, paymentCode: result.payment_code, qrDataUrl, expiresAt: result.enrollment_expires_at, applicationId: id });
+      toast(`Device registered. Estimated commission: ${ugx(result.commission_amount_ugx)}; it becomes payable after DPC enrollment.`, 'success');
+      await load();
+    } catch (e) { toast(`Device registration failed: ${e.message}`, 'error'); }
     finally { setBusy(false); }
   }
   async function viewKyc(app) {
@@ -121,16 +163,17 @@ export default function RetailerManagement({ toast = () => {} }) {
       </form>}
     </div>
     {activeTab === 'applications' && <>
-    <div className="workflow-heading workflow-subheading"><div><h3>Retailer customer applications</h3><p className="muted-workflow">Approve or reject applications. Commission is earned only after device registration.</p></div></div>
-    <div className="table-wrap"><table><thead><tr><th>Customer / retailer</th><th>Device / IMEI</th><th>Plan</th><th>Price</th><th>Estimated commission</th><th>Status</th><th>Admin action</th></tr></thead><tbody>
-      {applications.map(a => <tr key={a.id}><td>{a.customer?.full_name}<br/><small>{a.customer?.phone}<br/>{a.retailer_email}</small></td><td>{a.device?.device_model}<br/><small>{a.device?.imei}</small></td><td>{plans.find(p => p.id === a.plan_id)?.plan_name || `Plan #${a.plan_id}`}</td><td>{ugx(a.selling_price_ugx)}</td><td>{ugx(a.estimated_commission_ugx)} ({a.commission_rate_percent}%)</td><td><span className={`badge ${a.status}`}>{a.status}</span></td><td><button className="btn btn-sm" onClick={() => viewKyc(a)}>View KYC</button>{a.status === 'pending' ? <div className="action-cell"><input aria-label="Rejection reason" placeholder="Reason if rejecting" value={reason[a.id] || ''} onChange={e => setReason(v => ({ ...v, [a.id]: e.target.value }))} /><button className="btn btn-primary btn-sm" disabled={busy} onClick={() => decide(a.id, 'approve')}>Approve</button><button className="btn btn-sm" disabled={busy} onClick={() => decide(a.id, 'reject')}>Reject</button></div> : a.status === 'approved' ? <div className="action-cell"><input aria-label="Registered device IMEI" placeholder="IMEI to register" value={imei[a.id] || a.device?.imei || ''} onChange={e => setImei(v => ({ ...v, [a.id]: e.target.value }))} /><button className="btn btn-primary btn-sm" disabled={busy} onClick={() => register(a.id)}>Register device + earn commission</button></div> : a.status === 'registered' ? <small>Registered by {a.registered_by || 'admin'} · {a.registered_at}</small> : <small>{a.decision_reason || 'Rejected'}</small>}</td></tr>)}
-      {!applications.length && <tr><td colSpan="7" className="workflow-empty">No retailer applications yet.</td></tr>}
+    <div className="workflow-heading workflow-subheading"><div><h3>Retailer customer applications</h3><p className="muted-workflow">Approve or reject applications. Commission is calculated at registration and becomes payable only after successful DPC provisioning.</p></div></div>
+    <div className="table-wrap"><table><thead><tr><th>Customer / retailer</th><th>Device / IMEI</th><th>Plan</th><th>Price</th><th>Estimated commission</th><th>Deposit progress</th><th>Status</th><th>Admin action</th></tr></thead><tbody>
+      {applications.map(a => <tr key={a.id}><td>{a.customer?.full_name}<br/><small>{a.customer?.phone}<br/>{a.retailer_email}</small></td><td>{a.device?.device_model}<br/><small>{a.device?.imei}</small></td><td>{plans.find(p => p.id === a.plan_id)?.plan_name || `Plan #${a.plan_id}`}</td><td>{ugx(a.selling_price_ugx)}</td><td>{ugx(a.estimated_commission_ugx)} ({a.commission_rate_percent}%)</td><td>{ugx(a.deposit_paid_ugx)} / {ugx(a.deposit_amount_ugx)}</td><td><span className={`badge ${a.workflow_status || a.status}`}>{a.workflow_status || a.status}</span></td><td><button className="btn btn-sm" onClick={() => viewKyc(a)}>View KYC</button>{a.status === 'pending' ? <div className="action-cell"><input aria-label="Rejection reason" placeholder="Reason if rejecting" value={reason[a.id] || ''} onChange={e => setReason(v => ({ ...v, [a.id]: e.target.value }))} /><button className="btn btn-primary btn-sm" disabled={busy} onClick={() => decide(a.id, 'approve')}>Approve</button><button className="btn btn-sm" disabled={busy} onClick={() => decide(a.id, 'reject')}>Reject</button></div> : a.status === 'approved' ? <div className="action-cell"><input aria-label="Registered device IMEI" placeholder="IMEI to register" value={imei[a.id] || a.device?.imei || ''} onChange={e => setImei(v => ({ ...v, [a.id]: e.target.value }))} /><button className="btn btn-primary btn-sm" disabled={busy} onClick={() => register(a.id)}>Register device + calculate commission</button></div> : a.status === 'registered' ? <small>Registered by {a.registered_by || 'admin'} · {a.registered_at}</small> : <small>{a.decision_reason || 'Rejected'}</small>}</td></tr>)}
+      {!applications.length && <tr><td colSpan="8" className="workflow-empty">No retailer applications yet.</td></tr>}
     </tbody></table></div>
     {selectedApp && <div className="modal-bg" onClick={() => setSelectedApp(null)}><section className="modal workflow-detail" role="dialog" aria-modal="true" aria-label="Retailer KYC review" onClick={e => e.stopPropagation()}><div className="modal-header"><div><h2>{selectedApp.customer?.full_name || 'Customer KYC'}</h2><span className={`badge ${selectedApp.status}`}>{selectedApp.status}</span></div><button className="close" onClick={() => setSelectedApp(null)}>×</button></div><div className="modal-body"><p><b>Retailer:</b> {selectedApp.retailer_email}</p><p><b>NIN:</b> {selectedApp.customer?.nin || '—'} · <b>Phone:</b> {selectedApp.customer?.phone || '—'}</p><p><b>Address:</b> {selectedApp.customer?.address || '—'} · <b>Occupation:</b> {selectedApp.customer?.occupation || '—'}</p><h3>Customer KYC captures</h3><div className="workflow-media">{Object.entries(kycImages).map(([label, src]) => <a key={label} href={src} target="_blank" rel="noreferrer"><img src={src} alt={label}/><span>{label.replaceAll('_',' ')}</span></a>)}{!Object.keys(kycImages).length && <p className="muted-workflow">No KYC images were attached to this application.</p>}</div><h3>Guarantor contacts</h3><GuarantorCards guarantors={selectedApp.guarantors || []} /><h3>Device and plan</h3><pre>{JSON.stringify(selectedApp.device || {}, null, 2)}</pre></div></section></div>}
+    {provisioning && <div className="modal-bg" onClick={() => setProvisioning(null)}><section className="modal workflow-detail" role="dialog" aria-modal="true" aria-label="DPC device provisioning" onClick={e => e.stopPropagation()}><div className="modal-header"><div><h2>Provision device</h2><p className="muted-workflow">Scan this QR on the factory-reset phone.</p></div><button className="close" onClick={() => setProvisioning(null)}>×</button></div><div className="modal-body" style={{textAlign:'center'}}><p><b>IMEI:</b> {provisioning.imei}</p><p><b>Customer payment code:</b> {provisioning.paymentCode || '—'}</p><img src={provisioning.qrDataUrl} alt="Signal DPC provisioning QR" style={{width:'100%',maxWidth:420,borderRadius:12}}/><p className="muted-workflow">On the phone: factory reset, tap the same spot on the welcome screen six times, then scan this QR. The enrollment QR expires {provisioning.expiresAt ? new Date(provisioning.expiresAt).toLocaleString() : 'in 24 hours'}.</p><div className="action-cell" style={{justifyContent:'center'}}><a className="btn btn-primary" href={provisioning.qrDataUrl} download={`signal-dpc-provision-${provisioning.imei}.png`}>Download QR</a><button className="btn" onClick={() => setProvisioning(null)}>Done</button></div></div></section></div>}
     </>}
     {activeTab === 'earned' && <>
-    <div className="workflow-heading workflow-subheading"><div><h3>Earned device-registration commissions</h3><p className="muted-workflow">Commission snapshots are created only when an approved device is registered.</p></div></div>
-    <div className="table-wrap"><table><thead><tr><th>Retailer</th><th>Device</th><th>IMEI</th><th>Plan</th><th>Selling price</th><th>Rate</th><th>Earned</th><th>Status</th></tr></thead><tbody>{earnedCommissions.map(c => <tr key={c.id}><td>{c.retailer_email}</td><td>{c.device_model}</td><td>{c.device_imei}</td><td>{c.plan_name}</td><td>{ugx(c.device_selling_price_ugx)}</td><td>{c.rate_percent}%</td><td><b>{ugx(c.commission_amount_ugx)}</b></td><td>{c.status}</td></tr>)}{!earnedCommissions.length && <tr><td colSpan="8" className="workflow-empty">No commissions earned from device registrations yet.</td></tr>}</tbody></table></div>
+    <div className="workflow-heading workflow-subheading"><div><h3>Retailer commission tracking</h3><p className="muted-workflow">Commission is calculated at registration and becomes payable only after successful DPC provisioning is confirmed.</p></div></div>
+    <div className="table-wrap"><table><thead><tr><th>Retailer</th><th>Device</th><th>IMEI</th><th>Plan</th><th>Selling price</th><th>Rate</th><th>Earned</th><th>Status</th></tr></thead><tbody>{earnedCommissions.map(c => <tr key={c.id}><td>{c.retailer_email}</td><td>{c.device_model}</td><td>{c.device_imei}</td><td>{c.plan_name}</td><td>{ugx(c.device_selling_price_ugx)}</td><td>{c.rate_percent}%</td><td><b>{ugx(c.commission_amount_ugx)}</b></td><td>{c.provisioned_at ? 'Payable' : 'Awaiting DPC provisioning'}</td></tr>)}{!earnedCommissions.length && <tr><td colSpan="8" className="workflow-empty">No commissions earned from device registrations yet.</td></tr>}</tbody></table></div>
     </>}
     {activeTab === 'withdrawals' && <>
     <div className="workflow-heading workflow-subheading"><div><h3>Retailer withdrawal requests</h3></div></div>

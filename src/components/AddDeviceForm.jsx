@@ -2,21 +2,20 @@ import React, { useState, useEffect } from 'react';
 import { Modal } from './Modal.jsx';
 import { api } from '../config.js';
 import QRCode from 'qrcode';
+import { DocumentScanner } from './DocumentScanner.jsx';
 
-const APK_URL = 'https://device-finance-api.whiteghostpheonix.workers.dev/download/apk/signal-dpc-v0.2.5.apk';
-const APK_CHECKSUM = 'pDhJVU3m0seE9HJjzySe7FCG8WL3wQe7k8g2Y00Vyqk=';
 const COMPONENT = 'ug.co.signalelectronics.devicefinance/.SignalDeviceAdminReceiver';
 const SERVER_URL = 'https://device-finance-api.whiteghostpheonix.workers.dev';
 
-function buildPayload(imei, planId, startDate, enrollmentToken) {
+function buildPayload(imei, planId, startDate, enrollmentToken, release) {
   const extras = { server_url: SERVER_URL, enrollment_token: enrollmentToken };
   if (imei) extras.imei = imei;
   if (planId) extras.pending_plan_id = String(planId);
   if (startDate) extras.start_date = startDate;
   return {
     'android.app.extra.PROVISIONING_DEVICE_ADMIN_COMPONENT_NAME': COMPONENT,
-    'android.app.extra.PROVISIONING_DEVICE_ADMIN_PACKAGE_DOWNLOAD_LOCATION': APK_URL,
-    'android.app.extra.PROVISIONING_DEVICE_ADMIN_PACKAGE_CHECKSUM': APK_CHECKSUM,
+    'android.app.extra.PROVISIONING_DEVICE_ADMIN_PACKAGE_DOWNLOAD_LOCATION': release.apk_url,
+    'android.app.extra.PROVISIONING_DEVICE_ADMIN_PACKAGE_CHECKSUM': release.sha256_base64,
     'android.app.extra.PROVISIONING_LEAVE_ALL_SYSTEM_APPS_ENABLED': true,
     'android.app.extra.PROVISIONING_SKIP_ENCRYPTION': true,
     'android.app.extra.PROVISIONING_SKIP_USER_SETUP': true,
@@ -51,10 +50,12 @@ export function AddDeviceForm({ onClose, onSuccess, toast }) {
     setBusy(true);
     setErr(null);
     try {
-      // Create the device credential locally so the QR can be validated before registration.
+      // Require the verified current DPC release before creating a device record or provisioning QR.
+      const release = await api('/api/apk/latest');
+      if (release?.version !== '0.2.6' || !release?.apk_url || !release?.sha256_base64) throw new Error('Verified Signal DPC v0.2.6 release is not available yet. Device registration is paused until the APK is published.');
       const tokenBytes = crypto.getRandomValues(new Uint8Array(32));
       const enrollmentToken = Array.from(tokenBytes, b => b.toString(16).padStart(2, '0')).join('');
-      const payloadJson = JSON.stringify(buildPayload(imei.trim(), planId || null, startDate, enrollmentToken));
+      const payloadJson = JSON.stringify(buildPayload(imei.trim(), planId || null, startDate, enrollmentToken, release));
       const url = await QRCode.toDataURL(payloadJson, { width: 400, margin: 2, errorCorrectionLevel: 'M' });
       const result = await api('/api/devices', {
         method: 'POST',
@@ -93,6 +94,7 @@ export function AddDeviceForm({ onClose, onSuccess, toast }) {
             <label className="field"><span>Device IMEI / Android ID *</span>
               <input value={imei} onChange={e => setImei(e.target.value.trim())} placeholder="15-digit IMEI or Android ID" autoComplete="off" required />
               <small className="field-hint">Enter the phone’s IMEI or Android ID. Duplicate identifiers are blocked.</small></label>
+            <DocumentScanner mode="imei" allowAndroidId label="Scan IMEI / Android ID" onResult={result => result.imei && setImei(result.imei)} />
             <label className="field"><span>Customer Phone</span>
               <input value={phone} onChange={e => setPhone(e.target.value)} placeholder="+256 7XX XXX XXX" /></label>
           </div>
