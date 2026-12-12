@@ -97,7 +97,7 @@ export function DocumentScanner({mode='imei',onResult,label,allowAndroidId=false
       requestAnimationFrame(()=>{if(videoRef.current){videoRef.current.srcObject=stream;videoRef.current.play().catch(()=>{});}});
       if('BarcodeDetector' in window){
         const detector=new window.BarcodeDetector({formats:['qr_code','code_128','code_39','ean_13','ean_8','data_matrix','pdf417']});
-const result=parseScan(value,mode,allowAndroidId);
+        const tick=async()=>{if(!streamRef.current||!videoRef.current)return;try{const codes=await detector.detect(videoRef.current);const value=codes.map(x=>x.rawValue).find(Boolean);if(value){const result=parseScan(value,mode,allowAndroidId);if(Object.values(result).some(Boolean)){onResult(result);setMessage('Code detected and fields updated.');stop();return;}}}catch(_){}scanTimer.current=setTimeout(tick,500);};
         scanTimer.current=setTimeout(tick,700);
       }
     }catch(error){setMessage(error?.name==='NotAllowedError'?'Camera permission denied. Allow camera access and try again.':'Could not open the camera. Check that another app is not using it.');}
@@ -111,7 +111,7 @@ const result=parseScan(value,mode,allowAndroidId);
       canvas.width=Math.round(video.videoWidth*scale);canvas.height=Math.round(video.videoHeight*scale);canvas.getContext('2d').drawImage(video,0,0,canvas.width,canvas.height);
       const Tesseract=await loadOcr();
       const worker=await Tesseract.createWorker('eng',1,{workerPath:'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js',corePath:'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.0.0/tesseract-core.wasm.js',langPath:'https://tessdata.projectnaptha.com/4.0.0'});
-fields=parseScan(result.data?.text,mode,allowAndroidId);
+      try{const result=await worker.recognize(canvas),fields=parseScan(result.data?.text,mode,allowAndroidId);if(!Object.values(fields).some(Boolean))throw new Error(mode==='imei'?'No IMEI-like number found. Hold the label steady and try again.':'Could not confidently read NIN/name/date. Improve lighting and try again.');onResult(fields);setMessage('Text read and matching fields filled. Please verify them against the ID/device label.');}
       finally{await worker.terminate();}
     }catch(error){setMessage(error?.message||'Could not read this image.');}finally{setBusy(false);}
   }
