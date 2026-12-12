@@ -4,27 +4,6 @@ import { api } from '../config.js';
 import QRCode from 'qrcode';
 import { DocumentScanner } from './DocumentScanner.jsx';
 
-const APK_URL = 'https://device-finance-api.whiteghostpheonix.workers.dev/download/apk/signal-dpc-v0.2.1-alpha.apk';
-const APK_CHECKSUM = '3z6gmORVcNig21inY3AP3iV8SSinu0GuIZpNLYEWM2I';
-const COMPONENT = 'ug.co.signalelectronics.devicefinance/.SignalDeviceAdminReceiver';
-const SERVER_URL = 'https://device-finance-api.whiteghostpheonix.workers.dev';
-
-function buildPayload(imei, planId, startDate) {
-  const extras = { server_url: SERVER_URL };
-  if (imei) extras.imei = imei;
-  if (planId) extras.pending_plan_id = String(planId);
-  if (startDate) extras.start_date = startDate;
-  return {
-    'android.app.extra.PROVISIONING_DEVICE_ADMIN_COMPONENT_NAME': COMPONENT,
-    'android.app.extra.PROVISIONING_DEVICE_ADMIN_PACKAGE_DOWNLOAD_LOCATION': APK_URL,
-    'android.app.extra.PROVISIONING_DEVICE_ADMIN_PACKAGE_CHECKSUM': APK_CHECKSUM,
-    'android.app.extra.PROVISIONING_LEAVE_ALL_SYSTEM_APPS_ENABLED': true,
-    'android.app.extra.PROVISIONING_SKIP_ENCRYPTION': true,
-    'android.app.extra.PROVISIONING_SKIP_USER_SETUP': true,
-    'android.app.extra.PROVISIONING_ADMIN_EXTRAS_BUNDLE': extras,
-  };
-}
-
 export function AddDeviceForm({ onClose, onSuccess, toast }) {
   const [imei, setImei] = useState('');
   const [name, setName] = useState('');
@@ -61,8 +40,13 @@ export function AddDeviceForm({ onClose, onSuccess, toast }) {
         }),
       });
 
-      // QR generation — bundled qrcode, no CDN needed
-      const payloadJson = JSON.stringify(buildPayload(imei, planId || null, startDate));
+      // The API creates the one-time enrollment token and computes the checksum
+      // from the currently published DPC APK. Never embed a stale APK URL or checksum here.
+      const enrollment = await api(`/api/devices/${encodeURIComponent(imei)}/qr`);
+      const payloadJson = enrollment.payload_json || JSON.stringify(enrollment.payload || {});
+      if (!enrollment.payload_json && !enrollment.payload) {
+        throw new Error('The server did not return a valid device enrollment QR payload.');
+      }
       const url = await QRCode.toDataURL(payloadJson, { width: 400, margin: 2 });
 
       setQrDataUrl(url);
@@ -89,7 +73,7 @@ export function AddDeviceForm({ onClose, onSuccess, toast }) {
           <div className="form-grid">
             <label className="field"><span>Device IMEI / Android ID *</span>
               <input value={imei} onChange={e => setImei(e.target.value)} placeholder="e.g. 841bd7e1c2e5e1c0" required /></label>
-            <DocumentScanner mode="imei" onResult={result => result.imei && setImei(result.imei)} />
+            <DocumentScanner mode="imei" allowAndroidId onResult={result => result.imei && setImei(result.imei)} />
             <label className="field"><span>Customer Phone</span>
               <input value={phone} onChange={e => setPhone(e.target.value)} placeholder="+256 7XX XXX XXX" /></label>
           </div>
