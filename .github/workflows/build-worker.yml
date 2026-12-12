@@ -1,0 +1,39 @@
+name: Build Admin Worker bundle
+
+on:
+  push:
+    branches: [feature/retailer-management-workflow]
+    paths-ignore:
+      - "src/worker.js"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          persist-credentials: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Build Vite app and Worker bundle
+        run: npm run build:worker
+      - name: Commit generated Worker bundle
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/worker.js
+          if git diff --cached --quiet; then
+            echo "Worker bundle is already current."
+          else
+            git commit -m "chore: rebuild Admin Worker bundle"
+            git push
+          fi
