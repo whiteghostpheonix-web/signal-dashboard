@@ -58,6 +58,14 @@ export default function App() {
   }
   async function loadPlans() { try { setPlans(await api('/api/plans') || []); } catch (_) {} }
   async function loadResellers() { try { setResellers(await api('/api/resellers') || []); } catch (_) {} }
+  async function verifyRetailerKyc(email) {
+    if (!confirm(`Verify and lock retailer KYC for ${email}? Identity details will become read-only.`)) return;
+    try {
+      await api(`/api/resellers/${encodeURIComponent(email)}/verify-kyc`, { method: 'POST' });
+      toast('Retailer KYC verified and locked', 'success');
+      await loadResellers();
+    } catch (e) { toast('KYC lock failed: ' + e.message, 'error'); }
+  }
 
   useEffect(() => {
     if (!authToken) { setLoading(false); return; }
@@ -274,20 +282,21 @@ export default function App() {
           </div>
           <div className="table-wrap">
             <table>
-              <thead><tr><th>Email</th><th>Name</th><th>Phone</th><th>Region</th><th>Devices</th><th></th></tr></thead>
+              <thead><tr><th>Email</th><th>Retailer</th><th>Phone</th><th>Region</th><th>Devices</th><th>KYC</th><th></th></tr></thead>
               <tbody>
                 {resellers.map(r => {
                   const count = devices.filter(d => d.reseller_email === r.email).length;
                   return (
                     <tr key={r.email}>
                       <td style={{fontFamily: 'monospace', fontSize: 12}}>{r.email}</td>
-                      <td>{r.name || '—'}</td><td>{r.phone || '—'}</td><td>{r.region || '—'}</td>
+                      <td><div style={{display:'flex',alignItems:'center',gap:10}}>{r.photo_url?<img src={r.photo_url} alt="" style={{width:36,height:36,borderRadius:'50%',objectFit:'cover'}}/>:<div style={{width:36,height:36,borderRadius:'50%',background:'#eaf2ff',display:'grid',placeItems:'center',color:'#1769e0',fontWeight:700}}>S</div>}<strong>{r.name || '—'}</strong></div></td><td>{r.phone || '—'}</td><td>{r.region || '—'}</td>
                       <td>{count}</td>
+                      <td>{Number(r.nin_verified)===1?<span className="badge active">Verified · locked</span>:<button className="btn btn-sm" onClick={()=>verifyRetailerKyc(r.email)}>Verify & lock</button>}</td>
                       <td><button className="btn btn-sm" onClick={() => { setEditResellerEmail(r.email); setShowResellerForm(true); }}>Edit</button></td>
                     </tr>
                   );
                 })}
-                {resellers.length === 0 && <tr><td colSpan="6" style={{textAlign: 'center', color: '#999', padding: 40}}>No resellers yet</td></tr>}
+                {resellers.length === 0 && <tr><td colSpan="7" style={{textAlign: 'center', color: '#999', padding: 40}}>No resellers yet</td></tr>}
               </tbody>
             </table>
           </div>
