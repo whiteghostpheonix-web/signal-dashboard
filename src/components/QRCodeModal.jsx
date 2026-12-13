@@ -3,16 +3,14 @@ import { Modal } from './Modal.jsx';
 import QRCode from 'qrcode';
 import { api } from '../config.js';
 
-const APK_URL = 'https://device-finance-api.whiteghostpheonix.workers.dev/download/apk/signal-dpc-v0.2.5.apk';
-const APK_CHECKSUM = 'pDhJVU3m0seE9HJjzySe7FCG8WL3wQe7k8g2Y00Vyqk=';
 const COMPONENT = 'ug.co.signalelectronics.devicefinance/.SignalDeviceAdminReceiver';
 const SERVER_URL = 'https://device-finance-api.whiteghostpheonix.workers.dev';
 
-function buildPayload(imei, enrollmentToken) {
+function buildPayload(imei, enrollmentToken, release) {
   return {
     'android.app.extra.PROVISIONING_DEVICE_ADMIN_COMPONENT_NAME': COMPONENT,
-    'android.app.extra.PROVISIONING_DEVICE_ADMIN_PACKAGE_DOWNLOAD_LOCATION': APK_URL,
-    'android.app.extra.PROVISIONING_DEVICE_ADMIN_PACKAGE_CHECKSUM': APK_CHECKSUM,
+    'android.app.extra.PROVISIONING_DEVICE_ADMIN_PACKAGE_DOWNLOAD_LOCATION': release.apk_url,
+    'android.app.extra.PROVISIONING_DEVICE_ADMIN_PACKAGE_CHECKSUM': release.sha256_base64,
     'android.app.extra.PROVISIONING_LEAVE_ALL_SYSTEM_APPS_ENABLED': true,
     'android.app.extra.PROVISIONING_SKIP_ENCRYPTION': true,
     'android.app.extra.PROVISIONING_SKIP_USER_SETUP': true,
@@ -27,8 +25,15 @@ export function QRCodeModal({ imei, onClose }) {
   useEffect(() => {
     (async () => {
       try {
-        const tokenData = await api(`/api/devices/${encodeURIComponent(imei)}/enrollment-token`, { method: 'POST' });
-        const url = await QRCode.toDataURL(JSON.stringify(buildPayload(imei, tokenData.enrollment_token)), { width: 400, margin: 2 });
+        const [tokenData, release] = await Promise.all([
+          api(`/api/devices/${encodeURIComponent(imei)}/enrollment-token`, { method: 'POST' }),
+          api('/api/apk/latest'),
+        ]);
+        if (!release?.version || !Number.isInteger(Number(release.version_code)) || Number(release.version_code) < 1 ||
+            !release?.apk_url?.startsWith(`${SERVER_URL}/download/apk/`) || !release?.sha256_base64) {
+          throw new Error('Verified Signal DPC release metadata is unavailable or incomplete.');
+        }
+        const url = await QRCode.toDataURL(JSON.stringify(buildPayload(imei, tokenData.enrollment_token, release)), { width: 400, margin: 2 });
         setQr(url);
       } catch (e) {
         setError(e?.message || String(e));
