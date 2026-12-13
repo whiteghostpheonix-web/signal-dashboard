@@ -52,7 +52,10 @@ export function AddDeviceForm({ onClose, onSuccess, toast }) {
     try {
       // Require the verified current DPC release before creating a device record or provisioning QR.
       const release = await api('/api/apk/latest');
-      if (release?.version !== '0.2.6' || !release?.apk_url || !release?.sha256_base64) throw new Error('Verified Signal DPC v0.2.6 release is not available yet. Device registration is paused until the APK is published.');
+      if (!release?.version || !Number.isInteger(Number(release.version_code)) || Number(release.version_code) < 1 ||
+          !release?.apk_url?.startsWith(`${SERVER_URL}/download/apk/`) || !release?.sha256_base64) {
+        throw new Error('Verified Signal DPC release metadata is unavailable or incomplete. Device registration is paused until the APK is published.');
+      }
       const tokenBytes = crypto.getRandomValues(new Uint8Array(32));
       const enrollmentToken = Array.from(tokenBytes, b => b.toString(16).padStart(2, '0')).join('');
       const payloadJson = JSON.stringify(buildPayload(imei.trim(), planId || null, startDate, enrollmentToken, release));
