@@ -23,6 +23,10 @@ export default function AdminAuth({ children }) {
   const [message, setMessage] = useState('');
   const [showAdmins, setShowAdmins] = useState(false);
   const [admins, setAdmins] = useState([]);
+  const [organizations, setOrganizations] = useState([]);
+  const [newOrganizationName, setNewOrganizationName] = useState('');
+  const [newOrganizationSlug, setNewOrganizationSlug] = useState('');
+  const [newAdminOrgId, setNewAdminOrgId] = useState('');
   const [newAdminEmail, setNewAdminEmail] = useState('');
   const [newAdminName, setNewAdminName] = useState('');
 
@@ -88,6 +92,28 @@ export default function AdminAuth({ children }) {
   async function loadAdmins() {
     const result = await api('/api/admin/users');
     setAdmins(result.users || []);
+    if (String(admin?.role || '').toUpperCase() === 'SUPER_ADMIN') {
+      const organizationResult = await api('/api/admin/organizations');
+      const list = organizationResult.organizations || [];
+      setOrganizations(list);
+      if (!newAdminOrgId && list.length) setNewAdminOrgId(list[0].id);
+    }
+  }
+
+  async function createOrganization(event) {
+    event.preventDefault();
+    setError('');
+    setMessage('');
+    try {
+      const result = await api('/api/admin/organizations', {
+        method: 'POST',
+        body: JSON.stringify({ name: newOrganizationName, slug: newOrganizationSlug }),
+      });
+      setNewOrganizationName('');
+      setNewOrganizationSlug('');
+      setMessage('Organization created: ' + result.organization.name);
+      await loadAdmins();
+    } catch (e) { setError(e.message); }
   }
 
   async function addAdmin(event) {
@@ -97,7 +123,7 @@ export default function AdminAuth({ children }) {
     try {
       await api('/api/admin/users', {
         method: 'POST',
-        body: JSON.stringify({ email: newAdminEmail, display_name: newAdminName }),
+        body: JSON.stringify({ email: newAdminEmail, display_name: newAdminName, ...(String(admin?.role || '').toUpperCase() === 'SUPER_ADMIN' ? { org_id: newAdminOrgId } : {}) }),
       });
       setNewAdminEmail('');
       setNewAdminName('');
@@ -143,23 +169,40 @@ export default function AdminAuth({ children }) {
     <>
       <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 10, padding: '8px 20px' }}>
         <span>{admin.email}</span>
-        <button className="btn btn-sm" onClick={async () => {
+        {['SUPER_ADMIN', 'ADMIN'].includes(String(admin.role || '').toUpperCase()) && <button className="btn btn-sm" onClick={async () => {
           setError('');
           try { await loadAdmins(); setShowAdmins((open) => !open); } catch (e) { setError(e.message); }
-        }}>Manage admins</button>
+        }}>Manage admins</button>}
         <button className="btn btn-sm" onClick={logout}>Sign out</button>
       </div>
       {error && <div className="error" role="alert" style={{ margin: '0 20px' }}>{error}</div>}
       {message && <div role="status" style={{ margin: '0 20px' }}>{message}</div>}
       {showAdmins && (
         <section className="card" style={{ margin: '12px 20px', padding: 20 }}>
-          <h2>Authorized admins</h2>
+          <h2>{String(admin.role || '').toUpperCase() === 'SUPER_ADMIN' ? 'Organizations & Admin Access' : 'Organization Admin Access'}</h2>
+          {String(admin.role || '').toUpperCase() === 'SUPER_ADMIN' && <>
+            <h3>Organizations</h3>
+            <form onSubmit={createOrganization} className="form-grid">
+              <label className="field"><span>Organization name</span><input required value={newOrganizationName} onChange={e => setNewOrganizationName(e.target.value)} /></label>
+              <label className="field"><span>Organization slug</span><input required pattern="[a-z0-9]+(-[a-z0-9]+)*" value={newOrganizationSlug} onChange={e => setNewOrganizationSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))} placeholder="example-retail" /></label>
+              <button type="submit" className="btn btn-primary">Create organization</button>
+            </form>
+            <div className="table-wrap"><table><thead><tr><th>Organization</th><th>Slug</th><th>Status</th><th>Admins</th><th>Devices</th></tr></thead><tbody>
+              {organizations.map(org => <tr key={org.id}><td>{org.name}</td><td>{org.slug}</td><td>{org.status}</td><td>{org.admin_count}</td><td>{org.device_count}</td></tr>)}
+              {!organizations.length && <tr><td colSpan="5">No organizations found.</td></tr>}
+            </tbody></table></div>
+          </>}
+          <h3>Authorized admins</h3>
           <form onSubmit={addAdmin} className="form-grid">
             <label className="field"><span>Name</span><input value={newAdminName} onChange={(e) => setNewAdminName(e.target.value)} /></label>
             <label className="field"><span>Email *</span><input type="email" required value={newAdminEmail} onChange={(e) => setNewAdminEmail(e.target.value)} /></label>
-            <button type="submit" className="btn btn-primary">Add admin</button>
+            {String(admin.role || '').toUpperCase() === 'SUPER_ADMIN' && <label className="field"><span>Organization for new ADMIN</span><select required value={newAdminOrgId} onChange={e => setNewAdminOrgId(e.target.value)}><option value="">Choose organization…</option>{organizations.filter(org => org.status === 'active').map(org => <option key={org.id} value={org.id}>{org.name}</option>)}</select></label>}
+            <button type="submit" className="btn btn-primary">Add {String(admin.role || '').toUpperCase() === 'SUPER_ADMIN' ? 'organization admin' : 'sub-admin'}</button>
           </form>
-          <ul>{admins.map((item) => <li key={item.id}>{item.display_name} — {item.email} {item.active ? '' : '(disabled)'}</li>)}</ul>
+          <div className="table-wrap"><table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Organization</th><th>Status</th></tr></thead><tbody>
+            {admins.map(item => <tr key={item.id}><td>{item.display_name}</td><td>{item.email}</td><td>{item.role}</td><td>{organizations.find(org => org.id === item.org_id)?.name || item.org_id || 'Global'}</td><td>{item.active ? 'Active' : 'Disabled'}</td></tr>)}
+            {!admins.length && <tr><td colSpan="5">No admins found.</td></tr>}
+          </tbody></table></div>
         </section>
       )}
       {children}
