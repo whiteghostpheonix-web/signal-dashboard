@@ -8,6 +8,7 @@ import { ResellerForm } from './components/ResellerForm.jsx';
 import { QRCodeModal } from './components/QRCodeModal.jsx';
 import { Reports } from './components/Reports.jsx';
 import AdminWorkflows from './AdminWorkflows.jsx';
+import AdminAccessManager from './AdminAccessManager.jsx';
 import { ToastContainer } from './components/Toast.jsx';
 import { api } from './config.js';
 
@@ -296,6 +297,10 @@ export default function App() {
       )}
 
       {view === 'reports' && <Reports toast={toast} />}
+      {['applications', 'commissions', 'catalog', 'repayments', 'withdrawals'].includes(view) && (
+        <AdminWorkflows view={view} toast={toast} />
+      )}
+      {view === 'access' && <AdminAccessManager admin={admin} toast={toast} />}
       {['applications', 'commissions', 'catalog', 'repayments', 'withdrawals'].includes(view) && (
         <AdminWorkflows view={view} toast={toast} />
       )}
