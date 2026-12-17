@@ -22,7 +22,11 @@ export default function AdminAuth({ children }) {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [showAdmins, setShowAdmins] = useState(false);
-  const [admins, setAdmins] = useState([]);\n  const [organizations, setOrganizations] = useState([]);\n  const [newOrganizationName, setNewOrganizationName] = useState('');\n  const [newOrganizationSlug, setNewOrganizationSlug] = useState('');\n  const [newAdminOrgId, setNewAdminOrgId] = useState('');
+  const [admins, setAdmins] = useState([]);
+  const [organizations, setOrganizations] = useState([]);
+  const [newOrganizationName, setNewOrganizationName] = useState('');
+  const [newOrganizationSlug, setNewOrganizationSlug] = useState('');
+  const [newAdminOrgId, setNewAdminOrgId] = useState('');
   const [newAdminEmail, setNewAdminEmail] = useState('');
   const [newAdminName, setNewAdminName] = useState('');
 
