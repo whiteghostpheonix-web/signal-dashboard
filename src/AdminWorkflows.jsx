@@ -3,12 +3,14 @@ import { api } from './config.js';
 
 const money = value => 'UGX ' + Number(value || 0).toLocaleString();
 const blankRate = { retailer_email: '', catalog_device_id: '', plan_id: '', rate_percent: '0' };
-const blankCatalog = { id: null, device_model: '', device_type: 'Smartphone', selling_price_ugx: '', plan_ids: [] };
+const blankCatalog = { id: null, org_id: '', device_model: '', device_type: 'Smartphone', selling_price_ugx: '', plan_ids: [] };
 
 export default function AdminWorkflows({ view, toast = () => {} }) {
   const toastRef = useRef(toast);
   toastRef.current = toast;
   const [rows, setRows] = useState([]);
+  const [actor, setActor] = useState(null);
+  const [organizations, setOrganizations] = useState([]);
   const [busy, setBusy] = useState(false);
   const [retailers, setRetailers] = useState([]);
   const [rates, setRates] = useState([]);
@@ -21,6 +23,12 @@ export default function AdminWorkflows({ view, toast = () => {} }) {
   const load = useCallback(async () => {
     setBusy(true);
     try {
+      const me = await api('/api/admin/me');
+      setActor(me.admin || null);
+      if (String(me.admin?.role || '').toUpperCase() === 'SUPER_ADMIN') {
+        const orgResult = await api('/api/admin/organizations');
+        setOrganizations(orgResult.organizations || []);
+      }
       if (view === 'applications') {
         const result = await api('/api/admin/retailer/applications');
         setRows(result.applications || []);
@@ -90,6 +98,7 @@ export default function AdminWorkflows({ view, toast = () => {} }) {
         catalog_device_id: Number(rateForm.catalog_device_id),
         plan_id: Number(rateForm.plan_id),
         rate_percent: Number(rateForm.rate_percent),
+        org_id: retailers.find(r => r.email === rateForm.retailer_email)?.org_id,
       }) });
       toast('Device-and-plan commission rate saved.', 'success');
       setRateForm(blankRate);
@@ -102,6 +111,7 @@ export default function AdminWorkflows({ view, toast = () => {} }) {
     try {
       await api('/api/admin/retailer/catalog', { method: 'POST', body: JSON.stringify({
         id: catalogForm.id || undefined,
+        org_id: catalogForm.org_id || undefined,
         device_model: catalogForm.device_model,
         device_type: catalogForm.device_type,
         selling_price_ugx: Number(catalogForm.selling_price_ugx),
@@ -116,7 +126,7 @@ export default function AdminWorkflows({ view, toast = () => {} }) {
 
   function editCatalog(device) {
     const visible = devicePlans.filter(item => Number(item.catalog_device_id) === Number(device.id) && Number(item.visible) === 1).map(item => Number(item.plan_id));
-    setCatalogForm({ id: device.id, device_model: device.device_model || '', device_type: device.device_type || 'Smartphone', selling_price_ugx: String(device.selling_price_ugx || ''), plan_ids: visible });
+    setCatalogForm({ id: device.id, org_id: device.org_id || '', device_model: device.device_model || '', device_type: device.device_type || 'Smartphone', selling_price_ugx: String(device.selling_price_ugx || ''), plan_ids: visible });
   }
 
   const heading = view === 'applications' ? 'Retailer Customer Applications'
@@ -153,7 +163,7 @@ export default function AdminWorkflows({ view, toast = () => {} }) {
       <form className="form-grid" onSubmit={saveRate}>
         <label className="field"><span>Retailer</span><select required value={rateForm.retailer_email} onChange={e => setRateForm(v => ({ ...v, retailer_email: e.target.value }))}><option value="">Choose retailer…</option>{retailers.map(r => <option key={r.email} value={r.email}>{r.name || r.email} — {r.email}</option>)}</select></label>
         <label className="field"><span>Device model</span><select required value={rateForm.catalog_device_id} onChange={e => setRateForm(v => ({ ...v, catalog_device_id: e.target.value }))}><option value="">Choose device…</option>{devices.filter(d => Number(d.active) !== 0).map(d => <option key={d.id} value={d.id}>{d.device_model} — {money(d.selling_price_ugx)}</option>)}</select></label>
-        <label className="field"><span>Payment plan</span><select required value={rateForm.plan_id} onChange={e => setRateForm(v => ({ ...v, plan_id: e.target.value }))}><option value="">Choose plan…</option>{plans.map(p => <option key={p.id} value={p.id}>{p.plan_name}</option>)}</select></label>
+        <label className="field"><span>Payment plan</span><select required value={rateForm.plan_id} onChange={e => setRateForm(v => ({ ...v, plan_id: e.target.value }))}><option value="">Choose plan…</option>{plans.filter(p => devicePlans.some(item => Number(item.catalog_device_id) === Number(rateForm.catalog_device_id) && Number(item.plan_id) === Number(p.id) && Number(item.visible) === 1)).map(p => <option key={p.id} value={p.id}>{p.plan_name}</option>)}</select></label>
         <label className="field"><span>Commission rate (%)</span><input required type="number" min="0" max="100" step="0.01" value={rateForm.rate_percent} onChange={e => setRateForm(v => ({ ...v, rate_percent: e.target.value }))}/></label>
         <button className="btn btn-primary" type="submit">Save commission rate</button>
       </form>
@@ -170,6 +180,7 @@ export default function AdminWorkflows({ view, toast = () => {} }) {
 
     {view === 'catalog' && <>
       <form className="form-grid" onSubmit={saveCatalog}>
+        {String(actor?.role || '').toUpperCase() === 'SUPER_ADMIN' && <label className="field"><span>Organization</span><select required value={catalogForm.org_id} onChange={e => setCatalogForm(v => ({ ...v, org_id: e.target.value }))}><option value="">Choose organization…</option>{organizations.filter(org => org.status === 'active').map(org => <option key={org.id} value={org.id}>{org.name}</option>)}</select></label>}
         <label className="field"><span>Device model</span><input required value={catalogForm.device_model} onChange={e => setCatalogForm(v => ({ ...v, device_model: e.target.value }))}/></label>
         <label className="field"><span>Device type</span><input value={catalogForm.device_type} onChange={e => setCatalogForm(v => ({ ...v, device_type: e.target.value }))}/></label>
         <label className="field"><span>Selling price (UGX)</span><input required type="number" min="1" step="1" value={catalogForm.selling_price_ugx} onChange={e => setCatalogForm(v => ({ ...v, selling_price_ugx: e.target.value }))}/></label>
