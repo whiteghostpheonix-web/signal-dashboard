@@ -112,7 +112,7 @@ export default function AdminWorkflows({ view, toast = () => {} }) {
       await api('/api/admin/retailer/catalog', { method: 'POST', body: JSON.stringify({
         id: catalogForm.id || undefined,
         org_id: catalogForm.org_id || undefined,
-        device_model: catalogForm.device_model,
+        model: catalogForm.device_model,
         device_type: catalogForm.device_type,
         selling_price_ugx: Number(catalogForm.selling_price_ugx),
         plan_ids: catalogForm.plan_ids.map(Number),
