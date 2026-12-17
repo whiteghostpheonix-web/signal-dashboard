@@ -1,8 +1,10 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './config.js';
 
 export default function AdminAccessManager({ admin, toast = () => {} }) {
   const isSuper = String(admin?.role || '').toUpperCase() === 'SUPER_ADMIN';
+  const toastRef = useRef(toast);
+  toastRef.current = toast;
   const [organizations, setOrganizations] = useState([]);
   const [admins, setAdmins] = useState([]);
   const [name, setName] = useState('');
@@ -21,11 +23,11 @@ export default function AdminAccessManager({ admin, toast = () => {} }) {
       ]);
       setAdmins(userData.users || []);
       setOrganizations(orgData.organizations || []);
-      if (!orgId && orgData.organizations?.length) setOrgId(orgData.organizations[0].id);
+      if (orgData.organizations?.length) setOrgId(current => current || orgData.organizations[0].id);
     } catch (error) {
-      toast('Could not load admin access: ' + error.message, 'error');
+      toastRef.current('Could not load admin access: ' + error.message, 'error');
     } finally { setBusy(false); }
-  }, [isSuper, orgId, toast]);
+  }, [isSuper]);
 
   useEffect(() => { load(); }, [load]);
 
