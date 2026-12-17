@@ -8,8 +8,10 @@ export default function AdminWorkflows({ view, toast = () => {} }) {
 
   const endpoint = view === 'applications' ? '/api/admin/customer-applications'
     : view === 'commissions' ? '/api/admin/commissions'
+    : view === 'repayments' ? '/api/admin/repayment-change-requests'
     : '/api/admin/withdrawals';
-  const key = view === 'applications' ? 'applications' : view === 'commissions' ? 'commissions' : 'withdrawals';
+  const key = view === 'applications' ? 'applications' : view === 'commissions' ? 'commissions'
+    : view === 'repayments' ? 'requests' : 'withdrawals';
 
   const load = useCallback(async () => {
     setBusy(true);
@@ -60,7 +62,7 @@ export default function AdminWorkflows({ view, toast = () => {} }) {
   const money = value => 'UGX ' + Number(value || 0).toLocaleString();
   return <section className="card" style={{ marginTop: 16, padding: 20 }}>
     <div className="header-actions" style={{ justifyContent: 'space-between' }}>
-      <h2>{view === 'applications' ? 'Customer Applications' : view === 'commissions' ? 'Reseller Commissions' : 'Withdrawals'}</h2>
+      <h2>{view === 'applications' ? 'Customer Applications' : view === 'commissions' ? 'Reseller Commissions' : view === 'repayments' ? 'Repayment Change Requests' : 'Withdrawals'}</h2>
       <button className="btn" onClick={load} disabled={busy}>Refresh</button>
     </div>
     {view === 'applications' && <div className="table-wrap"><table><thead><tr><th>Customer</th><th>Phone</th><th>Reseller</th><th>Deposit</th><th>Status</th><th>Review</th></tr></thead><tbody>
@@ -84,6 +86,18 @@ export default function AdminWorkflows({ view, toast = () => {} }) {
         {!rows.length && <tr><td colSpan="5">{busy ? 'Loading…' : 'No commissions found.'}</td></tr>}
       </tbody></table></div>
     </>}
+    {view === 'repayments' && <div className="table-wrap"><table><thead><tr><th>Device / Customer</th><th>Requested plan</th><th>First due date</th><th>Outstanding</th><th>Reason</th><th>Status</th><th>Review</th></tr></thead><tbody>
+      {rows.map(row => <tr key={row.id}>
+        <td><strong>{row.device_imei}</strong><br/><small>{row.customer_name || row.kyc_customer_name || 'Customer'}</small></td>
+        <td>{String(row.requested_frequency || '').toUpperCase()} · {row.requested_installment_count} instalments</td>
+        <td>{row.requested_first_due_date}</td>
+        <td>{money(row.outstanding_balance_ugx)}</td>
+        <td style={{ minWidth: 180, maxWidth: 280, whiteSpace: 'normal' }}>{row.reason}</td>
+        <td>{row.status}{row.decision_reason ? <><br/><small>{row.decision_reason}</small></> : null}</td>
+        <td>{row.status === 'pending' ? <><button className="btn btn-sm btn-primary" onClick={() => decide('/api/admin/repayment-change-requests/' + encodeURIComponent(row.id) + '/decision', 'approve')}>Approve schedule</button> <button className="btn btn-sm" onClick={() => decide('/api/admin/repayment-change-requests/' + encodeURIComponent(row.id) + '/decision', 'reject', true)}>Reject</button></> : 'Reviewed'}</td>
+      </tr>)}
+      {!rows.length && <tr><td colSpan="7">{busy ? 'Loading…' : 'No repayment change requests found.'}</td></tr>}
+    </tbody></table></div>}
     {view === 'withdrawals' && <div className="table-wrap"><table><thead><tr><th>Reseller</th><th>Amount</th><th>Payout method</th><th>Requested</th><th>Status</th><th>Review</th></tr></thead><tbody>
       {rows.map(row => <tr key={row.id}><td>{row.reseller_id}</td><td>{money(row.amount_ugx)}</td><td>{row.payout_method || '—'}</td><td>{row.requested_at}</td><td>{row.status}</td><td>{row.status === 'pending' ? <><button className="btn btn-sm btn-primary" onClick={() => decide('/api/admin/withdrawals/' + encodeURIComponent(row.id) + '/decision', 'approve')}>Approve</button> <button className="btn btn-sm" onClick={() => decide('/api/admin/withdrawals/' + encodeURIComponent(row.id) + '/decision', 'reject', true)}>Reject</button></> : 'Reviewed'}</td></tr>)}
       {!rows.length && <tr><td colSpan="6">{busy ? 'Loading…' : 'No withdrawals found.'}</td></tr>}
