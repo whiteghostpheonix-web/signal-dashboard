@@ -1,19 +1,24 @@
-name: Validate Signal Admin Worker
+name: Validate and build Signal Admin Worker
 
 on:
   push:
     branches: [feature/admin-production-completion]
+    paths-ignore: ["src/worker.js"]
   pull_request:
     branches: [main]
+    paths-ignore: ["src/worker.js"]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref || github.ref_name }}
+          token: ${{ secrets.GITHUB_TOKEN }}
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -22,3 +27,12 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Build frontend and Worker bundle
         run: npm run build
+      - name: Commit generated Worker bundle to feature branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/worker.js
+          if ! git diff --cached --quiet; then
+            git commit -m "Build Signal Admin Worker bundle"
+            git push
+          fi
