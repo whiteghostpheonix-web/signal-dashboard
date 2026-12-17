@@ -6,7 +6,9 @@ const blankRate = { retailer_email: '', catalog_device_id: '', plan_id: '', rate
 const blankCatalog = { id: null, device_model: '', device_type: 'Smartphone', selling_price_ugx: '', plan_ids: [] };
 
 export default function AdminWorkflows({ view, toast = () => {} }) {
-  const toastRef = useRef(toast);\n  toastRef.current = toast;\n  const [rows, setRows] = useState([]);
+  const toastRef = useRef(toast);
+  toastRef.current = toast;
+  const [rows, setRows] = useState([]);
   const [busy, setBusy] = useState(false);
   const [retailers, setRetailers] = useState([]);
   const [rates, setRates] = useState([]);
