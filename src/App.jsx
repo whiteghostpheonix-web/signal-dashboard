@@ -7,6 +7,8 @@ import { CustomerForm } from './components/CustomerForm.jsx';
 import { ResellerForm } from './components/ResellerForm.jsx';
 import { QRCodeModal } from './components/QRCodeModal.jsx';
 import { Reports } from './components/Reports.jsx';
+import AdminWorkflows from './AdminWorkflows.jsx';
+import AdminAccessManager from './AdminAccessManager.jsx';
 import { ToastContainer } from './components/Toast.jsx';
 import { api } from './config.js';
 
@@ -176,7 +178,7 @@ export default function App() {
       </div>
 
       <nav className="tabs">
-        {['devices', 'plans', 'resellers', 'reports'].map(t => (
+        {['devices', 'plans', 'resellers', 'reports', ...(['SUPER_ADMIN', 'ADMIN'].includes(String(admin?.role || '').toUpperCase()) ? ['applications', 'commissions', 'catalog', 'repayments', 'withdrawals', 'access'] : [])].map(t => (
           <button key={t} className={view === t ? 'tab active' : 'tab'} onClick={() => setView(t)}>
             {t.charAt(0).toUpperCase() + t.slice(1)}
           </button>
@@ -295,6 +297,10 @@ export default function App() {
       )}
 
       {view === 'reports' && <Reports toast={toast} />}
+      {['applications', 'commissions', 'catalog', 'repayments', 'withdrawals'].includes(view) && (
+        <AdminWorkflows view={view} toast={toast} />
+      )}
+      {view === 'access' && <AdminAccessManager admin={admin} toast={toast} />}
 
       {selected && <DeviceDetail imei={selected} onClose={() => { setSelected(null); load(); }} toast={toast} />}
       {showAddDevice && <AddDeviceForm onClose={() => setShowAddDevice(false)} onSuccess={load} toast={toast} />}
