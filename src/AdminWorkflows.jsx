@@ -35,6 +35,9 @@ export default function AdminWorkflows({ view, toast = () => {} }) {
         setDevices(catalogData.devices || []);
         setDevicePlans(catalogData.device_plans || []);
         setPlans(planData.plans || []);
+      } else if (view === 'repayments') {
+        const result = await api('/api/admin/repayment-change-requests');
+        setRows(result.requests || []);
       } else if (view === 'catalog') {
         const [catalogData, planData] = await Promise.all([
           api('/api/admin/retailer/catalog'),
