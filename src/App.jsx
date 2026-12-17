@@ -178,7 +178,7 @@ export default function App() {
       </div>
 
       <nav className="tabs">
-        {['devices', 'plans', 'resellers', 'reports', 'applications', 'commissions', 'catalog', 'repayments', 'withdrawals'].map(t => (
+        {['devices', 'plans', 'resellers', 'reports', ...(['SUPER_ADMIN', 'ADMIN'].includes(String(admin?.role || '').toUpperCase()) ? ['applications', 'commissions', 'catalog', 'repayments', 'withdrawals', 'access'] : [])].map(t => (
           <button key={t} className={view === t ? 'tab active' : 'tab'} onClick={() => setView(t)}>
             {t.charAt(0).toUpperCase() + t.slice(1)}
           </button>
@@ -301,9 +301,6 @@ export default function App() {
         <AdminWorkflows view={view} toast={toast} />
       )}
       {view === 'access' && <AdminAccessManager admin={admin} toast={toast} />}
-      {['applications', 'commissions', 'catalog', 'repayments', 'withdrawals'].includes(view) && (
-        <AdminWorkflows view={view} toast={toast} />
-      )}
 
       {selected && <DeviceDetail imei={selected} onClose={() => { setSelected(null); load(); }} toast={toast} />}
       {showAddDevice && <AddDeviceForm onClose={() => setShowAddDevice(false)} onSuccess={load} toast={toast} />}
