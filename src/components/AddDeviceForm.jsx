@@ -17,8 +17,6 @@ function buildPayload(imei, planId, startDate, enrollmentToken, apkUrl, checksum
     'android.app.extra.PROVISIONING_DEVICE_ADMIN_PACKAGE_DOWNLOAD_LOCATION': apkUrl,
     'android.app.extra.PROVISIONING_DEVICE_ADMIN_PACKAGE_CHECKSUM': checksum,
     'android.app.extra.PROVISIONING_LEAVE_ALL_SYSTEM_APPS_ENABLED': true,
-    'android.app.extra.PROVISIONING_SKIP_ENCRYPTION': true,
-    'android.app.extra.PROVISIONING_SKIP_USER_SETUP': true,
     'android.app.extra.PROVISIONING_ADMIN_EXTRAS_BUNDLE': extras,
   };
 }
