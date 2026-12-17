@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './config.js';
 
 const money = value => 'UGX ' + Number(value || 0).toLocaleString();
@@ -6,7 +6,7 @@ const blankRate = { retailer_email: '', catalog_device_id: '', plan_id: '', rate
 const blankCatalog = { id: null, device_model: '', device_type: 'Smartphone', selling_price_ugx: '', plan_ids: [] };
 
 export default function AdminWorkflows({ view, toast = () => {} }) {
-  const [rows, setRows] = useState([]);
+  const toastRef = useRef(toast);\n  toastRef.current = toast;\n  const [rows, setRows] = useState([]);
   const [busy, setBusy] = useState(false);
   const [retailers, setRetailers] = useState([]);
   const [rates, setRates] = useState([]);
@@ -48,9 +48,9 @@ export default function AdminWorkflows({ view, toast = () => {} }) {
         setRows(result.withdrawals || []);
       }
     } catch (error) {
-      toast('Could not load ' + view + ': ' + error.message, 'error');
+      toastRef.current('Could not load ' + view + ': ' + error.message, 'error');
     } finally { setBusy(false); }
-  }, [view, toast]);
+  }, [view]);
 
   useEffect(() => { load(); }, [load]);
 
