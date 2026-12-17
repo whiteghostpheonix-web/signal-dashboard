@@ -1,0 +1,24 @@
+name: Validate Signal Admin Worker
+
+on:
+  push:
+    branches: [feature/supreme-admin-workflows]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Build frontend and Worker bundle
+        run: npm run build:worker
