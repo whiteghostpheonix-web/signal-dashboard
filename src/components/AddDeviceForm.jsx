@@ -2,21 +2,20 @@ import React, { useState, useEffect } from 'react';
 import { Modal } from './Modal.jsx';
 import { api } from '../config.js';
 import QRCode from 'qrcode';
+import { DocumentScanner } from './DocumentScanner.jsx';
 
-const APK_URL = 'https://device-finance-api.whiteghostpheonix.workers.dev/download/apk/signal-dpc-v0.2.1-alpha.apk';
-const APK_CHECKSUM = '3z6gmORVcNig21inY3AP3iV8SSinu0GuIZpNLYEWM2I';
 const COMPONENT = 'ug.co.signalelectronics.devicefinance/.SignalDeviceAdminReceiver';
 const SERVER_URL = 'https://device-finance-api.whiteghostpheonix.workers.dev';
 
-function buildPayload(imei, planId, startDate) {
-  const extras = { server_url: SERVER_URL };
+function buildPayload(imei, planId, startDate, enrollmentToken, apkUrl, checksum) {
+  const extras = { server_url: SERVER_URL, imei, enrollment_token: enrollmentToken };
   if (imei) extras.imei = imei;
   if (planId) extras.pending_plan_id = String(planId);
   if (startDate) extras.start_date = startDate;
   return {
     'android.app.extra.PROVISIONING_DEVICE_ADMIN_COMPONENT_NAME': COMPONENT,
-    'android.app.extra.PROVISIONING_DEVICE_ADMIN_PACKAGE_DOWNLOAD_LOCATION': APK_URL,
-    'android.app.extra.PROVISIONING_DEVICE_ADMIN_PACKAGE_CHECKSUM': APK_CHECKSUM,
+    'android.app.extra.PROVISIONING_DEVICE_ADMIN_PACKAGE_DOWNLOAD_LOCATION': apkUrl,
+    'android.app.extra.PROVISIONING_DEVICE_ADMIN_PACKAGE_CHECKSUM': checksum,
     'android.app.extra.PROVISIONING_LEAVE_ALL_SYSTEM_APPS_ENABLED': true,
     'android.app.extra.PROVISIONING_SKIP_ENCRYPTION': true,
     'android.app.extra.PROVISIONING_SKIP_USER_SETUP': true,
@@ -52,16 +51,28 @@ export function AddDeviceForm({ onClose, onSuccess, toast }) {
     setBusy(true);
     setErr(null);
     try {
-      await api('/api/devices', {
+      const release = await api('/api/apk/latest');
+      const apkUrl = new URL(String(release.apk_url || ''));
+      const apkName = apkUrl.pathname.split('/').pop() || '';
+      if (apkUrl.protocol !== 'https:' || apkUrl.host !== 'device-finance-api.whiteghostpheonix.workers.dev' || !/^signal-dpc-v[0-9.]+\\.apk$/.test(apkName)) {
+        throw new Error('The published DPC installer URL failed its security check.');
+      }
+      const checksum = String(release.sha256_base64 || '').replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/g, '');
+      if (!/^[A-Za-z0-9_-]{43}$/.test(checksum)) throw new Error('The published DPC installer checksum is invalid.');
+      const registration = await api('/api/devices', {
         method: 'POST',
         body: JSON.stringify({
           imei, customer_name: name, customer_phone: phone,
           reseller_email: resellerEmail || undefined,
+          pending_plan_id: planId || null,
+          start_date: startDate,
         }),
       });
+      const enrollmentToken = String(registration.enrollment_token || '');
+      if (!/^[a-f0-9]{64}$/.test(enrollmentToken)) throw new Error('The server did not return a valid one-time enrollment credential.');
 
-      // QR generation — bundled qrcode, no CDN needed
-      const payloadJson = JSON.stringify(buildPayload(imei, planId || null, startDate));
+      // Build the Android Device Owner QR from the currently published production APK.
+      const payloadJson = JSON.stringify(buildPayload(imei, planId || null, startDate, enrollmentToken, apkUrl.toString(), checksum));
       const url = await QRCode.toDataURL(payloadJson, { width: 400, margin: 2 });
 
       setQrDataUrl(url);
@@ -87,7 +98,8 @@ export function AddDeviceForm({ onClose, onSuccess, toast }) {
 
           <div className="form-grid">
             <label className="field"><span>Device IMEI / Android ID *</span>
-              <input value={imei} onChange={e => setImei(e.target.value)} placeholder="e.g. 841bd7e1c2e5e1c0" required /></label>
+              <input value={imei} onChange={e => setImei(e.target.value.trim())} placeholder="15-digit IMEI or Android ID" required />
+              <DocumentScanner mode="imei" allowAndroidId onResult={result => result.imei && setImei(result.imei)} /></label>
             <label className="field"><span>Customer Phone</span>
               <input value={phone} onChange={e => setPhone(e.target.value)} placeholder="+256 7XX XXX XXX" /></label>
           </div>
@@ -131,7 +143,7 @@ export function AddDeviceForm({ onClose, onSuccess, toast }) {
         <div style={{textAlign: 'center'}}>
           <div style={{background: '#e7f5ff', padding: 12, borderRadius: 8, marginBottom: 16, fontSize: 13}}>
             <strong>Device {imei} registered.</strong>
-            {planId ? ' Plan will be auto-assigned on first heartbeat.' : ' Assign a plan later.'}
+            {planId ? ' Payment plan and schedule have been linked to this device.' : ' Assign a payment plan later.'}
           </div>
           <img src={qrDataUrl} alt="Provisioning QR" style={{width: '100%', maxWidth: 400, borderRadius: 8}} />
           <p style={{color: '#666', fontSize: 13, marginTop: 16}}>
