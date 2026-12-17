@@ -22,7 +22,7 @@ export default function AdminAuth({ children }) {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [showAdmins, setShowAdmins] = useState(false);
-  const [admins, setAdmins] = useState([]);
+  const [admins, setAdmins] = useState([]);\n  const [organizations, setOrganizations] = useState([]);\n  const [newOrganizationName, setNewOrganizationName] = useState('');\n  const [newOrganizationSlug, setNewOrganizationSlug] = useState('');\n  const [newAdminOrgId, setNewAdminOrgId] = useState('');
   const [newAdminEmail, setNewAdminEmail] = useState('');
   const [newAdminName, setNewAdminName] = useState('');
 
@@ -97,7 +97,7 @@ export default function AdminAuth({ children }) {
     try {
       await api('/api/admin/users', {
         method: 'POST',
-        body: JSON.stringify({ email: newAdminEmail, display_name: newAdminName }),
+        body: JSON.stringify({ email: newAdminEmail, display_name: newAdminName, ...(String(admin?.role || '').toUpperCase() === 'SUPER_ADMIN' ? { org_id: newAdminOrgId } : {}) }),
       });
       setNewAdminEmail('');
       setNewAdminName('');
@@ -159,7 +159,10 @@ export default function AdminAuth({ children }) {
             <label className="field"><span>Email *</span><input type="email" required value={newAdminEmail} onChange={(e) => setNewAdminEmail(e.target.value)} /></label>
             <button type="submit" className="btn btn-primary">Add admin</button>
           </form>
-          <ul>{admins.map((item) => <li key={item.id}>{item.display_name} — {item.email} {item.active ? '' : '(disabled)'}</li>)}</ul>
+          <div className="table-wrap"><table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Organization</th><th>Status</th></tr></thead><tbody>
+            {admins.map(item => <tr key={item.id}><td>{item.display_name}</td><td>{item.email}</td><td>{item.role}</td><td>{organizations.find(org => org.id === item.org_id)?.name || item.org_id || 'Global'}</td><td>{item.active ? 'Active' : 'Disabled'}</td></tr>)}
+            {!admins.length && <tr><td colSpan="5">No admins found.</td></tr>}
+          </tbody></table></div>
         </section>
       )}
       {children}
