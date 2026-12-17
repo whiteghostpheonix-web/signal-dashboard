@@ -298,7 +298,7 @@ export default function App() {
       )}
 
       {view === 'payments' && <AdminPayments toast={toast} />}
-      {view === 'reports' && <Reports toast={toast} />
+      {view === 'reports' && <Reports toast={toast} />}
       {['applications', 'commissions', 'catalog', 'repayments', 'withdrawals'].includes(view) && (
         <AdminWorkflows view={view} toast={toast} />
       )}
