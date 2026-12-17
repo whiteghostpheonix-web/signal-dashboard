@@ -86,9 +86,9 @@ export default function App() {
       </div>
 
       <nav className="tabs">
-        {['devices', 'plans', 'resellers', 'reports', 'applications', 'commissions', 'withdrawals'].map(t => (
+        {['devices', 'plans', 'resellers', 'reports', 'applications', 'commissions', 'repayments', 'withdrawals'].map(t => (
           <button key={t} className={view === t ? 'tab active' : 'tab'} onClick={() => setView(t)}>
-            {({ applications: 'Customer Applications', commissions: 'Commissions', withdrawals: 'Withdrawals' }[t] || (t.charAt(0).toUpperCase() + t.slice(1)))}
+            {({ applications: 'Customer Applications', commissions: 'Commissions', repayments: 'Repayment Requests', withdrawals: 'Withdrawals' }[t] || (t.charAt(0).toUpperCase() + t.slice(1)))}
           </button>
         ))}
       </nav>
@@ -213,7 +213,7 @@ export default function App() {
       )}
 
       {view === 'reports' && <Reports toast={toast} />}
-      {['applications', 'commissions', 'withdrawals'].includes(view) && <AdminWorkflows view={view} toast={toast} />}
+      {['applications', 'commissions', 'repayments', 'withdrawals'].includes(view) && <AdminWorkflows view={view} toast={toast} />}
 
       {selected && <DeviceDetail imei={selected} onClose={() => { setSelected(null); load(); }} toast={toast} />}
       {showAddDevice && <AddDeviceForm onClose={() => setShowAddDevice(false)} onSuccess={load} toast={toast} />}
