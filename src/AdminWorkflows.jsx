@@ -119,7 +119,7 @@ export default function AdminWorkflows({ view, toast = () => {} }) {
 
   const heading = view === 'applications' ? 'Retailer Customer Applications'
     : view === 'commissions' ? 'Retailer Commissions'
-    : view === 'catalog' ? 'Retailer Device Catalogue & Plan Visibility' : 'Retailer Withdrawals';
+    : view === 'catalog' ? 'Retailer Device Catalogue & Plan Visibility' : view === 'repayments' ? 'DPC Repayment Change Requests' : 'Retailer Withdrawals';
 
   return <section className="card" style={{ marginTop: 16, padding: 20 }}>
     <div className="header-actions" style={{ justifyContent: 'space-between' }}>
@@ -182,6 +182,19 @@ export default function AdminWorkflows({ view, toast = () => {} }) {
         {!devices.length && <tr><td colSpan="5">No retailer catalogue devices yet.</td></tr>}
       </tbody></table></div>
     </>}
+
+    {view === 'repayments' && <div className="table-wrap"><table><thead><tr><th>Device / Customer</th><th>Requested schedule</th><th>First due date</th><th>Outstanding</th><th>Reason</th><th>Status</th><th>Review</th></tr></thead><tbody>
+      {rows.map(row => <tr key={row.id}>
+        <td><strong>{row.device_imei}</strong><br/><small>{row.customer_name || row.kyc_customer_name || 'Customer'}</small></td>
+        <td>{String(row.requested_frequency || '').toUpperCase()} · {row.requested_installment_count} instalments</td>
+        <td>{row.requested_first_due_date}</td>
+        <td>{money(row.outstanding_balance_ugx)}</td>
+        <td style={{ minWidth: 180, maxWidth: 280, whiteSpace: 'normal' }}>{row.reason}</td>
+        <td>{row.status}{row.decision_reason ? <><br/><small>{row.decision_reason}</small></> : null}</td>
+        <td>{row.status === 'pending' ? <><button className="btn btn-sm btn-primary" onClick={() => decide('/api/admin/repayment-change-requests/' + encodeURIComponent(row.id) + '/decision', 'approve')}>Approve schedule</button> <button className="btn btn-sm" onClick={() => decide('/api/admin/repayment-change-requests/' + encodeURIComponent(row.id) + '/decision', 'reject', true)}>Reject</button></> : 'Reviewed'}</td>
+      </tr>)}
+      {!rows.length && <tr><td colSpan="7">{busy ? 'Loading…' : 'No repayment change requests found.'}</td></tr>}
+    </tbody></table></div>}
 
     {view === 'withdrawals' && <div className="table-wrap"><table><thead><tr><th>Retailer</th><th>Amount</th><th>Status</th><th>Payout reference</th><th>Requested</th><th>Review</th></tr></thead><tbody>
       {rows.map(row => <tr key={row.id}><td>{row.retailer_email}</td><td>{money(row.amount_ugx)}</td><td>{row.status}</td><td>{row.payout_reference || '—'}</td><td>{row.created_at}</td><td>{row.status === 'pending' ? <><button className="btn btn-sm btn-primary" onClick={() => decide('/api/admin/retailer/withdrawals/' + encodeURIComponent(row.id) + '/decision', 'approve')}>Approve</button> <button className="btn btn-sm" onClick={() => decide('/api/admin/retailer/withdrawals/' + encodeURIComponent(row.id) + '/decision', 'reject', true)}>Reject</button></> : row.status === 'approved' ? <button className="btn btn-sm btn-primary" onClick={() => decide('/api/admin/retailer/withdrawals/' + encodeURIComponent(row.id) + '/decision', 'paid', false, true)}>Mark paid</button> : 'Closed'}</td></tr>)}
