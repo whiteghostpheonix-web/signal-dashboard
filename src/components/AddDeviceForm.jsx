@@ -48,16 +48,17 @@ export function AddDeviceForm({ onClose, onSuccess, toast }) {
 
   async function register() {
     if (!imei) return toast('IMEI required', 'error');
+    if (!planId) return toast('Select the approved payment plan before registering and provisioning this device.', 'error');
     setBusy(true);
     setErr(null);
     try {
       const release = await api('/api/apk/latest');
       const apkUrl = new URL(String(release.apk_url || ''));
       const apkName = apkUrl.pathname.split('/').pop() || '';
-      if (apkUrl.protocol !== 'https:' || apkUrl.host !== 'device-finance-api.whiteghostpheonix.workers.dev' || !/^signal-dpc-v[0-9.]+\\.apk$/.test(apkName)) {
+      if (apkUrl.protocol !== 'https:' || apkUrl.host !== 'device-finance-api.whiteghostpheonix.workers.dev' || !/^signal-dpc-v[0-9.]+\.apk$/.test(apkName)) {
         throw new Error('The published DPC installer URL failed its security check.');
       }
-      const checksum = String(release.sha256_base64 || '').replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/g, '');
+      const checksum = String(release.sha256_base64 || '').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
       if (!/^[A-Za-z0-9_-]{43}$/.test(checksum)) throw new Error('The published DPC installer checksum is invalid.');
       const registration = await api('/api/devices', {
         method: 'POST',
@@ -113,7 +114,7 @@ export function AddDeviceForm({ onClose, onSuccess, toast }) {
           <div className="form-grid">
             <label className="field"><span>Payment Plan</span>
               <select value={planId} onChange={e => setPlanId(e.target.value)}>
-                <option value="">— No plan (assign later) —</option>
+                <option value="">— Select an approved payment plan —</option>
                 {plans.map(p => (
                   <option key={p.id} value={p.id}>
                     {p.plan_name} — UGX {Number(p.total_amount_ugx).toLocaleString()} · {p.installment_count} × {p.frequency || 'monthly'}
@@ -132,7 +133,7 @@ export function AddDeviceForm({ onClose, onSuccess, toast }) {
 
           <div className="modal-actions">
             <button type="button" className="btn" onClick={onClose}>Cancel</button>
-            <button type="submit" className="btn btn-primary" disabled={busy}>
+            <button type="submit" className="btn btn-primary" disabled={busy || !planId}>
               {busy ? 'Registering…' : 'Register & Generate QR'}
             </button>
           </div>
