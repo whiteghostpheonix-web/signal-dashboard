@@ -7,15 +7,15 @@ import { DocumentScanner } from './DocumentScanner.jsx';
 const COMPONENT = 'ug.co.signalelectronics.devicefinance/.SignalDeviceAdminReceiver';
 const SERVER_URL = 'https://device-finance-api.whiteghostpheonix.workers.dev';
 
-function buildPayload(imei, planId, startDate, enrollmentToken, apkUrl, checksum) {
+function buildPayload(imei, planId, startDate, enrollmentToken, apkUrl, checksum, versionCode) {
   const extras = { server_url: SERVER_URL, imei, enrollment_token: enrollmentToken };
-  if (imei) extras.imei = imei;
   if (planId) extras.pending_plan_id = String(planId);
   if (startDate) extras.start_date = startDate;
   return {
     'android.app.extra.PROVISIONING_DEVICE_ADMIN_COMPONENT_NAME': COMPONENT,
     'android.app.extra.PROVISIONING_DEVICE_ADMIN_PACKAGE_DOWNLOAD_LOCATION': apkUrl,
     'android.app.extra.PROVISIONING_DEVICE_ADMIN_PACKAGE_CHECKSUM': checksum,
+    'android.app.extra.PROVISIONING_DEVICE_ADMIN_MINIMUM_VERSION_CODE': versionCode,
     'android.app.extra.PROVISIONING_LEAVE_ALL_SYSTEM_APPS_ENABLED': true,
     'android.app.extra.PROVISIONING_ADMIN_EXTRAS_BUNDLE': extras,
   };
@@ -71,7 +71,9 @@ export function AddDeviceForm({ onClose, onSuccess, toast }) {
       if (!/^[a-f0-9]{64}$/.test(enrollmentToken)) throw new Error('The server did not return a valid one-time enrollment credential.');
 
       // Generate the Android Device Owner QR using the currently published production APK.
-      const payloadJson = JSON.stringify(buildPayload(imei, planId || null, startDate, enrollmentToken, apkUrl.toString(), checksum));
+      const versionCode = Number(release.version_code);
+      if (!Number.isSafeInteger(versionCode) || versionCode < 1) throw new Error('The published DPC version code is invalid.');
+      const payloadJson = JSON.stringify(buildPayload(imei, planId || null, startDate, enrollmentToken, apkUrl.toString(), checksum, versionCode));
       const url = await QRCode.toDataURL(payloadJson, { width: 400, margin: 2 });
 
       setQrDataUrl(url);
