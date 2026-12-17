@@ -226,7 +226,7 @@ export default function App() {
                         {d.status === 'locked'
                           ? <button className="btn btn-unlock btn-sm" onClick={() => unlockDevice(d.imei)}>Unlock</button>
                           : <button className="btn btn-lock btn-sm" onClick={() => lockDevice(d.imei)}>Lock</button>}
-                        <button className="btn btn-sm" onClick={() => setQrDevice(d.imei)}>QR</button>
+                        <button className="btn btn-sm" onClick={() => setQrDevice(d)}>QR</button>
                         <button className="btn btn-sm" onClick={() => setKycDevice(d.imei)}>KYC</button>
                         <button className="btn btn-sm" onClick={() => setAssignPlanDevice(d.imei)}>Assign</button>
                       </div>
@@ -318,7 +318,7 @@ export default function App() {
       )}
       {assignPlanDevice && <AssignPlanForm imei={assignPlanDevice} onClose={() => setAssignPlanDevice(null)} onSuccess={load} toast={toast} />}
       {kycDevice && <CustomerForm imei={kycDevice} onClose={() => setKycDevice(null)} onSuccess={load} toast={toast} />}
-      {qrDevice && <QRCodeModal imei={qrDevice} onClose={() => setQrDevice(null)} />}
+      {qrDevice && <QRCodeModal device={qrDevice} onClose={() => setQrDevice(null)} />}
 
       <ToastContainer toasts={toasts} remove={removeToast} />
     </div>
