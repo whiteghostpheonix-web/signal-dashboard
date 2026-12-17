@@ -15,6 +15,10 @@ export function QRCodeModal({ device, onClose }) {
 
   async function generate() {
     if (!imei) { setError('Device IMEI is missing.'); return; }
+    if (String(device?.enrollment_status || '').toLowerCase() === 'enrolled') {
+      setError('This device is already enrolled. Generating another QR would revoke its current DPC credential. Do not generate a new QR unless the phone has been factory-reset and you are intentionally re-enrolling it.');
+      return;
+    }
     if (!Number(device?.total_count || 0)) {
       setError('A payment plan and instalment schedule must be assigned before generating a customer DPC enrollment QR. Close this window, assign the approved plan, then generate the QR again.');
       return;
