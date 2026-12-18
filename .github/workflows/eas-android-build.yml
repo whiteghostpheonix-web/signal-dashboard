@@ -56,24 +56,26 @@ jobs:
             INIT_STATUS=$?
             set -e
             printf '%s\n' "$INIT_OUTPUT"
-            PROJECT_ID="$(printf '%s\n' "$INIT_OUTPUT" | sed -nE 's/.*ID: ([0-9a-fA-F-]{36}).*/\1/p' | tail -n 1)"
+            PROJECT_ID="$(printf '%s\n' "$INIT_OUTPUT" | grep -Eo '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}' | tail -n 1 || true)"
             if [ -z "$PROJECT_ID" ]; then
-              echo "::error::Could not obtain an EAS project ID for $app_dir (eas init exit $INIT_STATUS)."
+              echo "::error::EAS did not return a project UUID for $app_dir (eas init exit $INIT_STATUS)."
               exit 1
             fi
             PROJECT_ID="$PROJECT_ID" node <<'NODE'
           const fs = require('node:fs');
           const file = 'app.config.js';
           let source = fs.readFileSync(file, 'utf8');
-          const marker = '    extra: {\n';
-          if (!source.includes(marker)) {
-            throw new Error('Could not find extra config block in ' + file);
+          const id = process.env.PROJECT_ID;
+          if (/projectId\s*:/.test(source)) {
+            source = source.replace(/projectId\s*:\s*(['"])[0-9a-f-]+\1/, "projectId: '" + id + "'");
+          } else {
+            const match = source.match(/(\n\s*extra:\s*\{\n)/);
+            if (!match) throw new Error('Could not find expo.extra block in ' + file);
+            const insertion = match[1] + '      eas: { projectId: \' ' + id + ' \' },\n';
+            source = source.replace(match[1], insertion.replace("'", "'").replace(" '" + id + " '", "'" + id + "'"));
           }
-          if (source.includes('projectId')) {
-            throw new Error('An EAS project ID already exists in ' + file + '; refusing to overwrite it.');
-          }
-          source = source.replace(marker, marker + "      eas: { projectId: '" + process.env.PROJECT_ID + "' },\n");
           fs.writeFileSync(file, source);
+          console.log('Saved EAS project ID for ' + file);
           NODE
           }
           link_app mobile-apps/admin
