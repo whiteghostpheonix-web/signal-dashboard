@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable,
+  ActivityIndicator, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable,
   SafeAreaView, ScrollView, StyleSheet, Text, TextInput, View
 } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import * as Notifications from 'expo-notifications';
 import * as ImagePicker from 'expo-image-picker';
+import QRCode from 'react-native-qrcode-svg';
 
 const API = 'https://device-finance-api.whiteghostpheonix.workers.dev';
 const TOKEN_KEY = 'signal_retailer_session';
@@ -70,6 +71,9 @@ export default function App(){
   const [guarantorPhone,setGuarantorPhone]=useState('');
   const [guarantorRelationship,setGuarantorRelationship]=useState('');
   const [withdrawAmount,setWithdrawAmount]=useState('');
+  const [provisionBusy,setProvisionBusy]=useState('');
+  const [provisioningPayload,setProvisioningPayload]=useState('');
+  const [provisioningImei,setProvisioningImei]=useState('');
 
   const load=useCallback(async(activeToken=token)=>{
     if(!activeToken)return;setBusy(true);setError('');
@@ -198,6 +202,42 @@ export default function App(){
     }catch(e:any){setError(e.message);}finally{setBusy(false);}
   }
 
+  async function startProvisioning(application:AnyRecord){
+    setProvisionBusy(String(application.id));setError('');setNotice('');
+    try{
+      const result=await api('/api/retailer/applications/'+encodeURIComponent(String(application.id))+'/provision',token,{method:'POST',body:JSON.stringify({})});
+      if(!result?.enrollment_token)throw new Error('The server did not return a one-time enrollment credential.');
+      const release=await api('/api/apk/latest');
+      const apkUrl=new URL(String(release?.apk_url||''));
+      const apkName=apkUrl.pathname.split('/').pop()||'';
+      if(apkUrl.protocol!=='https:'||apkUrl.host!=='device-finance-api.whiteghostpheonix.workers.dev'||!/^signal-dpc-v[0-9.]+\.apk$/.test(apkName)){
+        throw new Error('The latest verified DPC installer URL failed its security check.');
+      }
+      const checksum=String(release?.sha256_base64||'').replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/g,'');
+      if(!/^[A-Za-z0-9_-]{43}$/.test(checksum))throw new Error('The published DPC installer checksum is invalid.');
+      const today=new Date();
+      const startDate=[today.getFullYear(),String(today.getMonth()+1).padStart(2,'0'),String(today.getDate()).padStart(2,'0')].join('-');
+      const payload={
+        'android.app.extra.PROVISIONING_DEVICE_ADMIN_COMPONENT_NAME':'ug.co.signalelectronics.devicefinance/.SignalDeviceAdminReceiver',
+        'android.app.extra.PROVISIONING_DEVICE_ADMIN_PACKAGE_DOWNLOAD_LOCATION':apkUrl.toString(),
+        'android.app.extra.PROVISIONING_DEVICE_ADMIN_PACKAGE_CHECKSUM':checksum,
+        'android.app.extra.PROVISIONING_DEVICE_ADMIN_MINIMUM_VERSION_CODE':Number.isSafeInteger(Number(release?.version_code))&&Number(release.version_code)>0?Number(release.version_code):33,
+        'android.app.extra.PROVISIONING_LEAVE_ALL_SYSTEM_APPS_ENABLED':true,
+        'android.app.extra.PROVISIONING_ADMIN_EXTRAS_BUNDLE':{
+          server_url:API,
+          imei:String(result.device_imei||application.device?.imei||''),
+          enrollment_token:result.enrollment_token,
+          pending_plan_id:String(application.plan?.id||application.plan_id||''),
+          start_date:startDate
+        }
+      };
+      setProvisioningImei(String(result.device_imei||application.device?.imei||'device'));
+      setProvisioningPayload(JSON.stringify(payload));
+      setNotice('Secure one-time DPC provisioning QR is ready. Complete setup within 24 hours.');
+    }catch(e:any){setError(e.message||'Could not prepare secure provisioning QR.');}
+    finally{setProvisionBusy('');}
+  }
+
   const list=useMemo(()=>{
     if(tab==='applications')return applications;
     if(tab==='payments')return payments.payments||[];
@@ -255,12 +295,24 @@ export default function App(){
         <Button title={busy?'Submitting…':'Submit for Admin review'} onPress={submitApplication} disabled={busy}/>
       </ScrollView>:null}
       {tab==='profile'?<ScrollView><View style={styles.record}><Text style={styles.recordTitle}>{profile?.name||'Retailer profile'}</Text><Text style={styles.muted}>{profile?.email||email}</Text><Text style={styles.muted}>{profile?.phone||''}</Text><Text style={styles.muted}>Organisation: {profile?.org_id||'Assigned by admin'}</Text><Text style={styles.muted}>KYC: {profile?.kyc_verified?'Verified':'Managed by Admin'}</Text></View><Button title="Refresh push registration" onPress={()=>registerPush(token)}/></ScrollView>:null}
-      {tab!=='overview'&&tab!=='profile'?<FlatList data={list} keyExtractor={(item:any,i)=>String(item.id||item.imei||item.reference||i)} renderItem={({item}:any)=><Card item={item}/>} ListEmptyComponent={<Text style={styles.muted}>No records returned for this section.</Text>}/>:null}
+      {tab!=='overview'&&tab!=='profile'?<FlatList data={list} keyExtractor={(item:any,i)=>String(item.id||item.imei||item.reference||i)} renderItem={({item}:any)=><View><Card item={item}/>{tab==='applications'&&item.status==='ready_to_provision'?<Button title={provisionBusy===String(item.id)?'Preparing secure QR…':'Prepare DPC provisioning QR'} onPress={()=>startProvisioning(item)} disabled={Boolean(provisionBusy)}/>:null}</View>} ListEmptyComponent={<Text style={styles.muted}>No records returned for this section.</Text>}/>:null}
       {tab==='payments'?<Text style={styles.muted}>Collected: {money(summary.collected_ugx)} · Pending: {money(summary.pending_ugx)} · Failed: {money(summary.failed_ugx)}</Text>:null}
       {tab==='commissions'?<View><Text style={styles.muted}>Earned: {money(commission.earned_ugx)} · Available: {money(commission.available_ugx)}</Text><Text style={styles.label}>Request commission withdrawal (UGX)</Text><TextInput value={withdrawAmount} onChangeText={setWithdrawAmount} keyboardType="number-pad" style={styles.input} placeholder="Amount" placeholderTextColor="#718096"/><Button title={busy?'Sending…':'Request withdrawal'} onPress={requestWithdrawal} disabled={busy}/></View>:null}
       {tab==='notifications'?<Text style={styles.muted}>Push alerts are sent through the existing Firebase FCM integration when application, deposit, payment, and provisioning events occur.</Text>:null}
     </View>
     <View style={styles.bottom}><Button title="Refresh data" onPress={()=>load()} disabled={busy}/></View>
+    <Modal visible={Boolean(provisioningPayload)} transparent animationType="fade" onRequestClose={()=>setProvisioningPayload('')}>
+      <View style={styles.modalBackdrop}>
+        <View style={styles.modalCard}>
+          <Text style={styles.heading}>Provision {provisioningImei}</Text>
+          {provisioningPayload?<QRCode value={provisioningPayload} size={250} backgroundColor="#ffffff" color="#0b1422"/>:null}
+          <Text style={styles.muted}>Confirm the customer deposit is paid. On the factory-reset Android device, start setup, tap the welcome screen six times, connect to the internet, then scan this QR.</Text>
+          <Text style={styles.muted}>This QR contains a one-time 24-hour enrollment credential. Share it only with the customer completing setup.</Text>
+          <Button title="Close QR" onPress={()=>setProvisioningPayload('')}/>
+        </View>
+      </View>
+    </Modal>
+
   </SafeAreaView>;
 }
 
@@ -274,5 +326,6 @@ const styles=StyleSheet.create({
   top:{padding:16,flexDirection:'row',alignItems:'center',justifyContent:'space-between'},tabs:{maxHeight:54,flexGrow:0,paddingHorizontal:10},tab:{padding:12,marginHorizontal:4,borderRadius:10,backgroundColor:'#111c2d'},tabActive:{backgroundColor:'#1d4ed8'},tabText:{color:'#cbd5e1',fontWeight:'700'},tabTextActive:{color:'#fff'},
   content:{flex:1,paddingHorizontal:14,paddingTop:8},stats:{flexDirection:'row',flexWrap:'wrap',gap:10},stat:{width:'48%',backgroundColor:'#111c2d',borderRadius:14,padding:14,marginBottom:4},statValue:{color:'#fff',fontSize:18,fontWeight:'900',marginTop:6},
   section:{color:'#f8fafc',fontWeight:'800',fontSize:17,marginVertical:14},record:{backgroundColor:'#111c2d',borderColor:'#26364d',borderWidth:1,borderRadius:12,padding:13,marginBottom:9},recordTitle:{color:'#f8fafc',fontWeight:'800',fontSize:14},
+  modalBackdrop:{flex:1,backgroundColor:'rgba(0,0,0,0.82)',justifyContent:'center',alignItems:'center',padding:18},modalCard:{width:'100%',maxWidth:380,backgroundColor:'#111c2d',borderRadius:18,padding:18,alignItems:'center',gap:14},
   choice:{backgroundColor:'#0b1422',borderColor:'#26364d',borderWidth:1,borderRadius:10,padding:12,marginVertical:5},choiceActive:{borderColor:'#60a5fa',backgroundColor:'#172554'},\n  bottom:{padding:12,borderTopWidth:1,borderTopColor:'#1e293b'}
 });
