@@ -11,7 +11,7 @@ This folder contains two separate Android applications. They are additive and do
 
 The backend sender is already configured for the Firebase project. Each Android app still needs its own Android app registration in that same Firebase project and its matching `google-services.json`.
 
-Do not commit Firebase configuration files or service-account credentials. Supply each app's matching file to EAS as a **file environment variable** named `GOOGLE_SERVICES_JSON`, or place it locally as `google-services.json` (ignored by Git). The app config attaches the file when it exists. Push registration will report an actionable error if the Android Firebase config is not present in a native build. Each app must have its own Android Firebase app registration/package mapping in the same existing Firebase project.
+The two Android client registrations supplied for Firebase project `signal-dpc` are now placed in each app folder as `google-services.json`. The file contains public client configuration for the matching Android package; it is not a Firebase service-account credential. The Expo app config automatically attaches it to the native Android build. Keep the Firebase service-account JSON only in the existing Cloudflare Worker secret; never copy it into either mobile app. Restrict the Firebase API key in Google Cloud to the APIs and Android package/SHA-1 fingerprints required by these apps.
 
 The Firebase service-account JSON belongs only in the existing Cloudflare Worker secret; it must never be copied into either mobile app.
 
