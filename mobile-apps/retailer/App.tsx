@@ -6,6 +6,7 @@ import {
 import * as SecureStore from 'expo-secure-store';
 import * as Notifications from 'expo-notifications';
 import * as ImagePicker from 'expo-image-picker';
+import { CameraView, useCameraPermissions } from 'expo-camera';
 import QRCode from 'react-native-qrcode-svg';
 
 const API = 'https://device-finance-api.whiteghostpheonix.workers.dev';
@@ -43,6 +44,8 @@ function money(v:any){return 'UGX '+new Intl.NumberFormat('en-UG').format(Number
 function validImei(value:string){const s=String(value||'').replace(/\D/g,'');if(!/^\d{15}$/.test(s))return false;let sum=0;for(let i=0;i<s.length;i++){let n=Number(s[i]);if(i%2===1){n*=2;if(n>9)n-=9;}sum+=n;}return sum%10===0;}
 
 export default function App(){
+  const [cameraPermission,requestCameraPermission]=useCameraPermissions();
+  const [scanVisible,setScanVisible]=useState(false);
   const [token,setToken]=useState('');
   const [email,setEmail]=useState('');
   const [otp,setOtp]=useState('');
@@ -147,6 +150,22 @@ export default function App(){
     try{if(token)await api('/api/retailer/logout',token,{method:'POST'});}catch{}
     await SecureStore.deleteItemAsync(TOKEN_KEY);await SecureStore.deleteItemAsync(EMAIL_KEY);
     setToken('');setProfile(null);setApplications([]);setOtpSent(false);setTab('overview');
+  }
+
+  async function openImeiScanner(){
+    if(!cameraPermission?.granted){
+      const permission=await requestCameraPermission();
+      if(!permission.granted){setError('Camera permission is required to scan the device IMEI.');return;}
+    }
+    setError('');setScanVisible(true);
+  }
+  function handleImeiBarcode(event:{data:string}){
+    const digits=String(event.data||'').replace(/\\D/g,'');
+    if(validImei(digits)){
+      setDeviceImei(digits);setScanVisible(false);setError('');setNotice('IMEI barcode scanned and checksum verified.');
+    }else{
+      setError('The scanned barcode is not a valid 15-digit IMEI. Scan the device IMEI barcode again or enter it manually.');
+    }
   }
 
   async function chooseDevice(item:AnyRecord){
@@ -282,7 +301,7 @@ export default function App(){
           <Text style={styles.section}>Device and financing plan</Text>
           <Text style={styles.label}>Select device model</Text>
           {catalog.map((item:any)=><Pressable key={item.id} onPress={()=>chooseDevice(item)} style={[styles.choice,selectedDeviceId===String(item.id)&&styles.choiceActive]}><Text style={styles.recordTitle}>{item.device_model}</Text><Text style={styles.muted}>{money(item.selling_price_ugx)}</Text></Pressable>)}
-          <Text style={styles.label}>15-digit IMEI</Text><TextInput value={deviceImei} onChangeText={setDeviceImei} keyboardType="number-pad" maxLength={15} style={styles.input} placeholder="Enter or scan IMEI" placeholderTextColor="#718096"/>
+          <Text style={styles.label}>15-digit IMEI</Text><TextInput value={deviceImei} onChangeText={setDeviceImei} keyboardType="number-pad" maxLength={15} style={styles.input} placeholder="Enter or scan IMEI" placeholderTextColor="#718096"/><Button title="Scan IMEI barcode" secondary onPress={openImeiScanner}/>
           <Text style={styles.label}>Select financing plan</Text>
           {plans.map((item:any)=><Pressable key={item.id} onPress={()=>setSelectedPlanId(String(item.id))} style={[styles.choice,selectedPlanId===String(item.id)&&styles.choiceActive]}><Text style={styles.recordTitle}>{item.plan_name}</Text><Text style={styles.muted}>{money(item.total_amount_ugx)} · {item.frequency}</Text></Pressable>)}
         </View>
@@ -301,6 +320,16 @@ export default function App(){
       {tab==='notifications'?<Text style={styles.muted}>Push alerts are sent through the existing Firebase FCM integration when application, deposit, payment, and provisioning events occur.</Text>:null}
     </View>
     <View style={styles.bottom}><Button title="Refresh data" onPress={()=>load()} disabled={busy}/></View>
+    <Modal visible={scanVisible} transparent animationType="slide" onRequestClose={()=>setScanVisible(false)}>
+      <View style={styles.modalBackdrop}>
+        <View style={styles.modalCard}>
+          <Text style={styles.heading}>Scan device IMEI</Text>
+          <Text style={styles.muted}>Align the IMEI barcode inside the camera frame. Only a 15-digit IMEI with a valid checksum is accepted.</Text>
+          <CameraView style={styles.cameraPreview} facing="back" barcodeScannerSettings={{barcodeTypes:['code128','ean13','ean8','upc_a','upc_e','qr']}} onBarcodeScanned={handleImeiBarcode}/>
+          <Button title="Close scanner" secondary onPress={()=>setScanVisible(false)}/>
+        </View>
+      </View>
+    </Modal>
     <Modal visible={Boolean(provisioningPayload)} transparent animationType="fade" onRequestClose={()=>setProvisioningPayload('')}>
       <View style={styles.modalBackdrop}>
         <View style={styles.modalCard}>
@@ -326,6 +355,6 @@ const styles=StyleSheet.create({
   top:{padding:16,flexDirection:'row',alignItems:'center',justifyContent:'space-between'},tabs:{maxHeight:54,flexGrow:0,paddingHorizontal:10},tab:{padding:12,marginHorizontal:4,borderRadius:10,backgroundColor:'#111c2d'},tabActive:{backgroundColor:'#1d4ed8'},tabText:{color:'#cbd5e1',fontWeight:'700'},tabTextActive:{color:'#fff'},
   content:{flex:1,paddingHorizontal:14,paddingTop:8},stats:{flexDirection:'row',flexWrap:'wrap',gap:10},stat:{width:'48%',backgroundColor:'#111c2d',borderRadius:14,padding:14,marginBottom:4},statValue:{color:'#fff',fontSize:18,fontWeight:'900',marginTop:6},
   section:{color:'#f8fafc',fontWeight:'800',fontSize:17,marginVertical:14},record:{backgroundColor:'#111c2d',borderColor:'#26364d',borderWidth:1,borderRadius:12,padding:13,marginBottom:9},recordTitle:{color:'#f8fafc',fontWeight:'800',fontSize:14},
-  modalBackdrop:{flex:1,backgroundColor:'rgba(0,0,0,0.82)',justifyContent:'center',alignItems:'center',padding:18},modalCard:{width:'100%',maxWidth:380,backgroundColor:'#111c2d',borderRadius:18,padding:18,alignItems:'center',gap:14},
+  cameraPreview:{width:'100%',height:280,borderRadius:12,overflow:'hidden'},modalBackdrop:{flex:1,backgroundColor:'rgba(0,0,0,0.82)',justifyContent:'center',alignItems:'center',padding:18},modalCard:{width:'100%',maxWidth:380,backgroundColor:'#111c2d',borderRadius:18,padding:18,alignItems:'center',gap:14},
   choice:{backgroundColor:'#0b1422',borderColor:'#26364d',borderWidth:1,borderRadius:10,padding:12,marginVertical:5},choiceActive:{borderColor:'#60a5fa',backgroundColor:'#172554'},\n  bottom:{padding:12,borderTopWidth:1,borderTopColor:'#1e293b'}
 });
