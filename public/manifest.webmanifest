@@ -1,0 +1,19 @@
+{
+  "id": "/super-admin",
+  "name": "Signal Electronics Admin",
+  "short_name": "Signal Admin",
+  "description": "Signal Electronics administration portal",
+  "start_url": "/super-admin",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f5f6f8",
+  "theme_color": "#0f62fe",
+  "icons": [
+    {
+      "src": "/signal-admin-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

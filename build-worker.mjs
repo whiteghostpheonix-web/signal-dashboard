@@ -34,6 +34,7 @@ const output = [
   "  if (p.endsWith('.js')) return 'application/javascript; charset=utf-8';",
   "  if (p.endsWith('.css')) return 'text/css; charset=utf-8';",
   "  if (p.endsWith('.svg')) return 'image/svg+xml';",
+  "  if (p.endsWith('.webmanifest')) return 'application/manifest+json; charset=utf-8';",
   "  if (p.endsWith('.json')) return 'application/json';",
   "  if (p.endsWith('.png')) return 'image/png';",
   "  if (p.endsWith('.webp')) return 'image/webp';",
