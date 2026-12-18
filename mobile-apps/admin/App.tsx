@@ -51,8 +51,8 @@ function Stat({ label, value }: {label:string;value:any}) {
   return <View style={styles.stat}><Text style={styles.muted}>{label}</Text><Text style={styles.statValue}>{String(value ?? 0)}</Text></View>;
 }
 function RecordCard({ item, titleKey = 'name' }: {item:AnyRecord;titleKey?:string}) {
-  const title = item[titleKey] || item.device_model || item.model || item.customer_name || item.email || item.id || 'Record';
-  const detail = [item.status, item.imei, item.phone, item.plan_name].filter(Boolean).join(' · ');
+  const title = item[titleKey] || item.customer?.full_name || item.device?.imei || item.device_imei || item.device_model || item.model || item.customer_name || item.reference || item.email || item.id || 'Record';
+  const detail = [item.workflow_status || item.status, item.device?.imei || item.device_imei || item.imei, item.phone, item.plan_name || item.device?.device_model, item.amount_ugx].filter(Boolean).join(' · ');
   return <View style={styles.record}><Text style={styles.recordTitle}>{String(title)}</Text>{detail ? <Text style={styles.muted}>{detail}</Text> : null}</View>;
 }
 
