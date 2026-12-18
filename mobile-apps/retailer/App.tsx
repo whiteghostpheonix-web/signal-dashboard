@@ -39,7 +39,7 @@ function Card({item}:any){
   return <View style={styles.record}><Text style={styles.recordTitle}>{String(title)}</Text>{detail?<Text style={styles.muted}>{detail}</Text>:null}</View>;
 }
 function money(v:any){return 'UGX '+new Intl.NumberFormat('en-UG').format(Number(v||0));}
-function validImei(value:string){const s=String(value||'').replace(/\\D/g,'');if(!/^\\d{15}$/.test(s))return false;let sum=0;for(let i=0;i<s.length;i++){let n=Number(s[i]);if(i%2===1){n*=2;if(n>9)n-=9;}sum+=n;}return sum%10===0;}
+function validImei(value:string){const s=String(value||'').replace(/\D/g,'');if(!/^\d{15}$/.test(s))return false;let sum=0;for(let i=0;i<s.length;i++){let n=Number(s[i]);if(i%2===1){n*=2;if(n>9)n-=9;}sum+=n;}return sum%10===0;}
 
 export default function App(){
   const [token,setToken]=useState('');
@@ -165,8 +165,8 @@ export default function App(){
   }
   async function submitApplication(){
     setError('');setNotice('');
-    const digits=deviceImei.replace(/\\D/g,'');
-    if(!/^\\d{15}$/.test(digits)){setError('Enter the full 15-digit device IMEI.');return;}
+    const digits=deviceImei.replace(/\D/g,'');
+    if(!/^\d{15}$/.test(digits)){setError('Enter the full 15-digit device IMEI.');return;}
     if(!idFront||!idBack){setError('Capture both sides of the customer national ID.');return;}
     if(!selectedDeviceId||!selectedPlanId){setError('Select a device model and financing plan.');return;}
     if([guarantorName,guarantorPhone,guarantorRelationship].some(Boolean)&&![guarantorName,guarantorPhone,guarantorRelationship].every(Boolean)){setError('Complete guarantor name, contact and relationship, or leave all three blank.');return;}
