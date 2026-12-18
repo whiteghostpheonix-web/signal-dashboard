@@ -225,6 +225,7 @@ export default function App(){
     setProvisionBusy(String(application.id));setError('');setNotice('');
     try{
       const result=await api('/api/retailer/applications/'+encodeURIComponent(String(application.id))+'/provision',token,{method:'POST',body:JSON.stringify({})});
+      if(result?.already_provisioned){setNotice('This device is already enrolled.');await load();return;}
       if(!result?.enrollment_token)throw new Error('The server did not return a one-time enrollment credential.');
       const release=await api('/api/apk/latest');
       const apkUrl=new URL(String(release?.apk_url||''));
