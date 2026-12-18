@@ -1,0 +1,90 @@
+name: Build Signal Admin and Retailer APKs
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/signal-admin-retailer-android-apps
+    paths:
+      - .github/workflows/eas-android-build.yml
+
+permissions:
+  contents: write
+
+jobs:
+  android-apks:
+    name: Link EAS projects and build both APKs
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out mobile app branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Set up Expo and EAS CLI
+        uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Link EAS projects and persist project IDs
+        shell: bash
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          link_app() {
+            local app_dir="$1"
+            echo "Linking EAS project for $app_dir"
+            cd "$GITHUB_WORKSPACE/$app_dir"
+            set +e
+            INIT_OUTPUT="$(eas init --force --non-interactive 2>&1)"
+            INIT_STATUS=$?
+            set -e
+            printf '%s\n' "$INIT_OUTPUT"
+            PROJECT_ID="$(printf '%s\n' "$INIT_OUTPUT" | sed -nE 's/.*ID: ([0-9a-fA-F-]{36}).*/\1/p' | tail -n 1)"
+            if [ -z "$PROJECT_ID" ]; then
+              echo "::error::Could not obtain an EAS project ID for $app_dir (eas init exit $INIT_STATUS)."
+              exit 1
+            fi
+            PROJECT_ID="$PROJECT_ID" node <<'NODE'
+          const fs = require('node:fs');
+          const file = 'app.config.js';
+          let source = fs.readFileSync(file, 'utf8');
+          const marker = '    extra: {\n';
+          if (!source.includes(marker)) {
+            throw new Error('Could not find extra config block in ' + file);
+          }
+          if (source.includes('projectId')) {
+            throw new Error('An EAS project ID already exists in ' + file + '; refusing to overwrite it.');
+          }
+          source = source.replace(marker, marker + "      eas: { projectId: '" + process.env.PROJECT_ID + "' },\n");
+          fs.writeFileSync(file, source);
+          NODE
+          }
+          link_app mobile-apps/admin
+          link_app mobile-apps/retailer
+
+      - name: Commit EAS project links
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add mobile-apps/admin/app.config.js mobile-apps/retailer/app.config.js
+          if ! git diff --cached --quiet; then
+            git commit -m "Link Signal Android apps to EAS projects"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
+
+      - name: Build Signal Admin APK
+        working-directory: mobile-apps/admin
+        run: eas build --platform android --profile preview --non-interactive --wait
+
+      - name: Build Signal Retailer APK
+        working-directory: mobile-apps/retailer
+        run: eas build --platform android --profile preview --non-interactive --wait
