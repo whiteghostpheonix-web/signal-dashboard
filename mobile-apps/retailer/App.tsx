@@ -166,7 +166,7 @@ export default function App(){
   async function submitApplication(){
     setError('');setNotice('');
     const digits=deviceImei.replace(/\D/g,'');
-    if(!/^\d{15}$/.test(digits)){setError('Enter the full 15-digit device IMEI.');return;}
+    if(!validImei(digits)){setError('Enter a valid 15-digit IMEI with a correct check digit.');return;}
     if(!idFront||!idBack){setError('Capture both sides of the customer national ID.');return;}
     if(!selectedDeviceId||!selectedPlanId){setError('Select a device model and financing plan.');return;}
     if([guarantorName,guarantorPhone,guarantorRelationship].some(Boolean)&&![guarantorName,guarantorPhone,guarantorRelationship].every(Boolean)){setError('Complete guarantor name, contact and relationship, or leave all three blank.');return;}
