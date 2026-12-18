@@ -7,20 +7,21 @@ on:
       - feature/signal-admin-retailer-android-apps
     paths:
       - .github/workflows/eas-android-build.yml
+      - mobile-apps/admin/app.config.js
+      - mobile-apps/retailer/app.config.js
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   android-apks:
-    name: Link EAS projects and build both APKs
+    name: Build both Android APKs
     runs-on: ubuntu-latest
     steps:
       - name: Check out mobile app branch
         uses: actions/checkout@v4
         with:
           ref: ${{ github.ref }}
-          fetch-depth: 0
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -41,55 +42,14 @@ jobs:
         working-directory: mobile-apps/retailer
         run: npm install --no-package-lock
 
-      - name: Link EAS projects and persist project IDs
-        shell: bash
-        env:
-          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      - name: Validate both Expo configurations
         run: |
-          set -euo pipefail
-          link_app() {
-            local app_dir="$1"
-            echo "Linking EAS project for $app_dir"
-            cd "$GITHUB_WORKSPACE/$app_dir"
-            set +e
-            INIT_OUTPUT="$(eas init --force --non-interactive 2>&1)"
-            INIT_STATUS=$?
-            set -e
-            printf '%s\n' "$INIT_OUTPUT"
-            PROJECT_ID="$(printf '%s\n' "$INIT_OUTPUT" | grep -Eo '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}' | tail -n 1 || true)"
-            if [ -z "$PROJECT_ID" ]; then
-              echo "::error::EAS did not return a project UUID for $app_dir (eas init exit $INIT_STATUS)."
-              exit 1
-            fi
-            PROJECT_ID="$PROJECT_ID" node <<'NODE'
-          const fs = require('node:fs');
-          const file = 'app.config.js';
-          let source = fs.readFileSync(file, 'utf8');
-          const id = process.env.PROJECT_ID;
-          if (/projectId\s*:/.test(source)) {
-            source = source.replace(/projectId\s*:\s*(['"])[0-9a-f-]+\1/, "projectId: '" + id + "'");
-          } else {
-            const match = source.match(/(\n\s*extra:\s*\{\n)/);
-            if (!match) throw new Error('Could not find expo.extra block in ' + file);
-            const insertion = match[1] + "      eas: { projectId: '" + id + "' }," + String.fromCharCode(10);
-            source = source.replace(match[1], insertion);
-          }
-          fs.writeFileSync(file, source);
-          console.log('Saved EAS project ID for ' + file);
-          NODE
-          }
-          link_app mobile-apps/admin
-          link_app mobile-apps/retailer
-
-      - name: Commit EAS project links
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add mobile-apps/admin/app.config.js mobile-apps/retailer/app.config.js
-          if ! git diff --cached --quiet; then
-            git commit -m "Link Signal Android apps to EAS projects"
-            git push origin "HEAD:${GITHUB_REF_NAME}"
-          fi
+          cd mobile-apps/admin
+          npx expo config --type public --json > /tmp/admin-expo-config.json
+          node -e "const c=require('/tmp/admin-expo-config.json'); if(c.android.package!=='ug.co.signal.electronics.admin'||!c.extra.eas.projectId) process.exit(1)"
+          cd ../retailer
+          npx expo config --type public --json > /tmp/retailer-expo-config.json
+          node -e "const c=require('/tmp/retailer-expo-config.json'); if(c.android.package!=='ug.co.signal.electronics.retailer'||!c.extra.eas.projectId) process.exit(1)"
 
       - name: Build Signal Admin APK
         working-directory: mobile-apps/admin
