@@ -69,6 +69,7 @@ export default function App(){
   const [guarantorName,setGuarantorName]=useState('');
   const [guarantorPhone,setGuarantorPhone]=useState('');
   const [guarantorRelationship,setGuarantorRelationship]=useState('');
+  const [withdrawAmount,setWithdrawAmount]=useState('');
 
   const load=useCallback(async(activeToken=token)=>{
     if(!activeToken)return;setBusy(true);setError('');
@@ -186,6 +187,17 @@ export default function App(){
     }catch(e:any){setError(e.message);}finally{setBusy(false);}
   }
 
+  async function requestWithdrawal(){
+    const amount=Number(withdrawAmount);
+    if(!Number.isSafeInteger(amount)||amount<=0){setError('Enter a valid whole-number withdrawal amount.');return;}
+    if(amount>Number(commission.available_ugx||0)){setError('The requested amount is higher than your available commission.');return;}
+    setBusy(true);setError('');setNotice('');
+    try{
+      await api('/api/retailer/withdrawals',token,{method:'POST',body:JSON.stringify({amount_ugx:amount})});
+      setWithdrawAmount('');setNotice('Withdrawal request sent to Admin for review.');await load();
+    }catch(e:any){setError(e.message);}finally{setBusy(false);}
+  }
+
   const list=useMemo(()=>{
     if(tab==='applications')return applications;
     if(tab==='payments')return payments.payments||[];
@@ -245,7 +257,7 @@ export default function App(){
       {tab==='profile'?<ScrollView><View style={styles.record}><Text style={styles.recordTitle}>{profile?.name||'Retailer profile'}</Text><Text style={styles.muted}>{profile?.email||email}</Text><Text style={styles.muted}>{profile?.phone||''}</Text><Text style={styles.muted}>Organisation: {profile?.org_id||'Assigned by admin'}</Text><Text style={styles.muted}>KYC: {profile?.kyc_verified?'Verified':'Managed by Admin'}</Text></View><Button title="Refresh push registration" onPress={()=>registerPush(token)}/></ScrollView>:null}
       {tab!=='overview'&&tab!=='profile'?<FlatList data={list} keyExtractor={(item:any,i)=>String(item.id||item.imei||item.reference||i)} renderItem={({item}:any)=><Card item={item}/>} ListEmptyComponent={<Text style={styles.muted}>No records returned for this section.</Text>}/>:null}
       {tab==='payments'?<Text style={styles.muted}>Collected: {money(summary.collected_ugx)} · Pending: {money(summary.pending_ugx)} · Failed: {money(summary.failed_ugx)}</Text>:null}
-      {tab==='commissions'?<Text style={styles.muted}>Earned: {money(commission.earned_ugx)} · Available: {money(commission.available_ugx)}</Text>:null}
+      {tab==='commissions'?<View><Text style={styles.muted}>Earned: {money(commission.earned_ugx)} · Available: {money(commission.available_ugx)}</Text><Text style={styles.label}>Request commission withdrawal (UGX)</Text><TextInput value={withdrawAmount} onChangeText={setWithdrawAmount} keyboardType="number-pad" style={styles.input} placeholder="Amount" placeholderTextColor="#718096"/><Button title={busy?'Sending…':'Request withdrawal'} onPress={requestWithdrawal} disabled={busy}/></View>:null}
       {tab==='notifications'?<Text style={styles.muted}>Push alerts are sent through the existing Firebase FCM integration when application, deposit, payment, and provisioning events occur.</Text>:null}
     </View>
     <View style={styles.bottom}><Button title="Refresh data" onPress={()=>load()} disabled={busy}/></View>
