@@ -6,7 +6,11 @@ on:
     paths-ignore: ["src/worker.js"]
   pull_request:
     branches: [main]
-    paths-ignore: ["src/worker.js"]
+    paths-ignore:
+      - "src/worker.js"
+      - "mobile-apps/**"
+      - ".github/workflows/mobile-apps-check.yml"
+      - ".github/workflows/ci.yml"
 
 permissions:
   contents: write
