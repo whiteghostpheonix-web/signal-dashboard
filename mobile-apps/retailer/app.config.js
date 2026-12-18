@@ -28,7 +28,7 @@ module.exports = {
       'expo-secure-store'
     ],
     extra: {
-      apiBaseUrl: process.env.EXPO_PUBLIC_API_BASE_URL || 'https://device-finance-api.whiteghostpheonix.workers.dev'
+      eas: { projectId: 'fa635f75-1f73-4c36-9200-1ff9018fc769' },\n      apiBaseUrl: process.env.EXPO_PUBLIC_API_BASE_URL || 'https://device-finance-api.whiteghostpheonix.workers.dev'
     }
   }
 };
