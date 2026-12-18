@@ -71,7 +71,7 @@ jobs:
           } else {
             const match = source.match(/(\n\s*extra:\s*\{\n)/);
             if (!match) throw new Error('Could not find expo.extra block in ' + file);
-            const insertion = match[1] + "      eas: { projectId: '" + id + "' },\\n";
+            const insertion = match[1] + "      eas: { projectId: '" + id + "' }," + String.fromCharCode(10);
             source = source.replace(match[1], insertion);
           }
           fs.writeFileSync(file, source);
