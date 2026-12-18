@@ -15,5 +15,6 @@
 <body>
 <div id="root"></div>
 <script type="module" src="/src/main.jsx"></script>
+<script>if ('serviceWorker' in navigator) { window.addEventListener('load', function () { navigator.serviceWorker.register('/service-worker.js', { scope: '/' }).catch(function (error) { console.error('Offline support registration failed:', error); }); }); }</script>
 </body>
 </html>
