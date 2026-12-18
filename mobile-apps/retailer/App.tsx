@@ -5,12 +5,13 @@ import {
 } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import * as Notifications from 'expo-notifications';
+import * as ImagePicker from 'expo-image-picker';
 
 const API = 'https://device-finance-api.whiteghostpheonix.workers.dev';
 const TOKEN_KEY = 'signal_retailer_session';
 const EMAIL_KEY = 'signal_retailer_email';
 type AnyRecord = Record<string, any>;
-type Tab = 'overview'|'applications'|'payments'|'commissions'|'catalog'|'notifications'|'profile';
+type Tab = 'overview'|'onboard'|'applications'|'payments'|'commissions'|'catalog'|'notifications'|'profile';
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -56,6 +57,17 @@ export default function App(){
   const [commission,setCommission]=useState<AnyRecord>({withdrawals:[],earned_ugx:0,withdrawn_or_reserved_ugx:0,available_ugx:0});
   const [notifications,setNotifications]=useState<AnyRecord[]>([]);
   const [plans,setPlans]=useState<AnyRecord[]>([]);
+  const [customerName,setCustomerName]=useState('');
+  const [customerPhone,setCustomerPhone]=useState('');
+  const [customerNin,setCustomerNin]=useState('');
+  const [deviceImei,setDeviceImei]=useState('');
+  const [selectedDeviceId,setSelectedDeviceId]=useState('');
+  const [selectedPlanId,setSelectedPlanId]=useState('');
+  const [idFront,setIdFront]=useState('');
+  const [idBack,setIdBack]=useState('');
+  const [guarantorName,setGuarantorName]=useState('');
+  const [guarantorPhone,setGuarantorPhone]=useState('');
+  const [guarantorRelationship,setGuarantorRelationship]=useState('');
 
   const load=useCallback(async(activeToken=token)=>{
     if(!activeToken)return;setBusy(true);setError('');
@@ -131,6 +143,48 @@ export default function App(){
     setToken('');setProfile(null);setApplications([]);setOtpSent(false);setTab('overview');
   }
 
+  async function chooseDevice(item:AnyRecord){
+    setSelectedDeviceId(String(item.id));setSelectedPlanId('');setError('');
+    try{
+      const rows=await api('/api/retailer/plans?catalog_device_id='+encodeURIComponent(String(item.id)),token);
+      setPlans(Array.isArray(rows)?rows:[]);
+    }catch(e:any){setError(e.message);}
+  }
+  async function captureId(side:'front'|'back'){
+    try{
+      const permission=await ImagePicker.requestCameraPermissionsAsync();
+      if(!permission.granted){setError('Camera permission is required to capture the customer ID.');return;}
+      const result=await ImagePicker.launchCameraAsync({mediaTypes:['images'],allowsEditing:true,quality:0.65,base64:true});
+      if(result.canceled||!result.assets?.[0]?.base64)return;
+      const asset=result.assets[0],mime=asset.mimeType||'image/jpeg';
+      const dataUrl='data:'+mime+';base64,'+asset.base64;
+      if(side==='front')setIdFront(dataUrl);else setIdBack(dataUrl);
+      setNotice('Customer ID '+side+' image captured.');
+    }catch(e:any){setError(e.message||'Camera capture failed.');}
+  }
+  async function submitApplication(){
+    setError('');setNotice('');
+    const digits=deviceImei.replace(/\\D/g,'');
+    if(!/^\\d{15}$/.test(digits)){setError('Enter the full 15-digit device IMEI.');return;}
+    if(!idFront||!idBack){setError('Capture both sides of the customer national ID.');return;}
+    if(!selectedDeviceId||!selectedPlanId){setError('Select a device model and financing plan.');return;}
+    if([guarantorName,guarantorPhone,guarantorRelationship].some(Boolean)&&![guarantorName,guarantorPhone,guarantorRelationship].every(Boolean)){setError('Complete guarantor name, contact and relationship, or leave all three blank.');return;}
+    setBusy(true);
+    try{
+      const customer={full_name:customerName.trim(),phone:customerPhone.trim(),nin:customerNin.trim().toUpperCase(),id_front_base64:idFront,id_back_base64:idBack};
+      const guarantors=guarantorName||guarantorPhone||guarantorRelationship?[{full_name:guarantorName.trim(),phone:guarantorPhone.trim(),relationship:guarantorRelationship.trim()}]:[];
+      const device=catalog.find(x=>String(x.id)===selectedDeviceId);
+      await api('/api/retailer/applications',token,{method:'POST',body:JSON.stringify({
+        customer,guarantors,device:{imei:digits,device_model:device?.device_model||'',device_type:device?.device_type||'Smartphone',catalog_device_id:Number(selectedDeviceId)},
+        catalog_device_id:Number(selectedDeviceId),plan_id:Number(selectedPlanId)
+      })});
+      setNotice('Customer application submitted for Admin review.');
+      setCustomerName('');setCustomerPhone('');setCustomerNin('');setDeviceImei('');setSelectedDeviceId('');setSelectedPlanId('');
+      setIdFront('');setIdBack('');setGuarantorName('');setGuarantorPhone('');setGuarantorRelationship('');
+      await load();setTab('applications');
+    }catch(e:any){setError(e.message);}finally{setBusy(false);}
+  }
+
   const list=useMemo(()=>{
     if(tab==='applications')return applications;
     if(tab==='payments')return payments.payments||[];
@@ -152,7 +206,7 @@ export default function App(){
   </KeyboardAvoidingView></SafeAreaView>;
 
   const summary=payments.summary||{};
-  const tabs:Tab[]=['overview','applications','payments','commissions','catalog','notifications','profile'];
+  const tabs:Tab[]=['overview','onboard','applications','payments','commissions','catalog','notifications','profile'];
   return <SafeAreaView style={styles.safe}>
     <View style={styles.top}><View><Text style={styles.eyebrow}>SIGNAL ELECTRONICS</Text><Text style={styles.heading}>Retailer workspace</Text><Text style={styles.muted}>{profile?.name||email}</Text></View><Button title="Sign out" secondary onPress={logout}/></View>
     <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabs}>{tabs.map(t=><Pressable key={t} onPress={()=>setTab(t)} style={[styles.tab,tab===t&&styles.tabActive]}><Text style={[styles.tabText,tab===t&&styles.tabTextActive]}>{t[0].toUpperCase()+t.slice(1)}</Text></Pressable>)}</ScrollView>
@@ -160,6 +214,33 @@ export default function App(){
     {busy?<ActivityIndicator color="#60a5fa" style={{margin:18}}/>:null}
     <View style={styles.content}>
       {tab==='overview'?<ScrollView><View style={styles.stats}><Stat label="Applications" value={applications.length}/><Stat label="Customer devices" value={(payments.devices||[]).length}/><Stat label="Collected (UGX)" value={summary.collected_ugx}/><Stat label="Available commission" value={money(commission.available_ugx)}/></View><Text style={styles.section}>Latest applications</Text>{applications.slice(0,8).map((item,i)=><Card key={item.id||i} item={item}/>)}</ScrollView>:null}
+      {tab==='onboard'?<ScrollView style={{flex:1}}>
+        <View style={styles.record}>
+          <Text style={styles.section}>Customer identity</Text>
+          <Text style={styles.label}>Customer full name</Text><TextInput value={customerName} onChangeText={setCustomerName} style={styles.input} placeholder="Full legal name" placeholderTextColor="#718096"/>
+          <Text style={styles.label}>Customer phone number</Text><TextInput value={customerPhone} onChangeText={setCustomerPhone} keyboardType="phone-pad" style={styles.input} placeholder="07… or 256…" placeholderTextColor="#718096"/>
+          <Text style={styles.label}>Uganda NIN</Text><TextInput value={customerNin} onChangeText={setCustomerNin} autoCapitalize="characters" style={styles.input} placeholder="CM/CF + 12 characters" placeholderTextColor="#718096"/>
+          <Button title={idFront?'Retake ID front':'Capture ID front'} onPress={()=>captureId('front')}/>
+          <Text style={styles.muted}>{idFront?'Front image captured':'Front image required'}</Text>
+          <Button title={idBack?'Retake ID back':'Capture ID back'} secondary onPress={()=>captureId('back')}/>
+          <Text style={styles.muted}>{idBack?'Back image captured':'Back image required'}</Text>
+        </View>
+        <View style={styles.record}>
+          <Text style={styles.section}>Device and financing plan</Text>
+          <Text style={styles.label}>Select device model</Text>
+          {catalog.map((item:any)=><Pressable key={item.id} onPress={()=>chooseDevice(item)} style={[styles.choice,selectedDeviceId===String(item.id)&&styles.choiceActive]}><Text style={styles.recordTitle}>{item.device_model}</Text><Text style={styles.muted}>{money(item.selling_price_ugx)}</Text></Pressable>)}
+          <Text style={styles.label}>15-digit IMEI</Text><TextInput value={deviceImei} onChangeText={setDeviceImei} keyboardType="number-pad" maxLength={15} style={styles.input} placeholder="Enter or scan IMEI" placeholderTextColor="#718096"/>
+          <Text style={styles.label}>Select financing plan</Text>
+          {plans.map((item:any)=><Pressable key={item.id} onPress={()=>setSelectedPlanId(String(item.id))} style={[styles.choice,selectedPlanId===String(item.id)&&styles.choiceActive]}><Text style={styles.recordTitle}>{item.plan_name}</Text><Text style={styles.muted}>{money(item.total_amount_ugx)} · {item.frequency}</Text></Pressable>)}
+        </View>
+        <View style={styles.record}>
+          <Text style={styles.section}>Optional guarantor</Text>
+          <Text style={styles.label}>Guarantor name</Text><TextInput value={guarantorName} onChangeText={setGuarantorName} style={styles.input} placeholder="Full name" placeholderTextColor="#718096"/>
+          <Text style={styles.label}>Guarantor contact</Text><TextInput value={guarantorPhone} onChangeText={setGuarantorPhone} keyboardType="phone-pad" style={styles.input} placeholder="Phone number" placeholderTextColor="#718096"/>
+          <Text style={styles.label}>Relationship</Text><TextInput value={guarantorRelationship} onChangeText={setGuarantorRelationship} style={styles.input} placeholder="Relationship to customer" placeholderTextColor="#718096"/>
+        </View>
+        <Button title={busy?'Submitting…':'Submit for Admin review'} onPress={submitApplication} disabled={busy}/>
+      </ScrollView>:null}
       {tab==='profile'?<ScrollView><View style={styles.record}><Text style={styles.recordTitle}>{profile?.name||'Retailer profile'}</Text><Text style={styles.muted}>{profile?.email||email}</Text><Text style={styles.muted}>{profile?.phone||''}</Text><Text style={styles.muted}>Organisation: {profile?.org_id||'Assigned by admin'}</Text><Text style={styles.muted}>KYC: {profile?.kyc_verified?'Verified':'Managed by Admin'}</Text></View><Button title="Refresh push registration" onPress={()=>registerPush(token)}/></ScrollView>:null}
       {tab!=='overview'&&tab!=='profile'?<FlatList data={list} keyExtractor={(item:any,i)=>String(item.id||item.imei||item.reference||i)} renderItem={({item}:any)=><Card item={item}/>} ListEmptyComponent={<Text style={styles.muted}>No records returned for this section.</Text>}/>:null}
       {tab==='payments'?<Text style={styles.muted}>Collected: {money(summary.collected_ugx)} · Pending: {money(summary.pending_ugx)} · Failed: {money(summary.failed_ugx)}</Text>:null}
@@ -174,11 +255,11 @@ const styles=StyleSheet.create({
   safe:{flex:1,backgroundColor:'#060b14'},auth:{flex:1,justifyContent:'center',padding:24,gap:14},
   brand:{flexDirection:'row',alignItems:'center',gap:12,marginBottom:12},brandMark:{width:48,height:48,borderRadius:15,backgroundColor:'#2563eb',color:'#fff',textAlign:'center',textAlignVertical:'center',fontSize:26,fontWeight:'900',overflow:'hidden'},
   eyebrow:{color:'#60a5fa',fontSize:11,fontWeight:'800',letterSpacing:2},heading:{color:'#f8fafc',fontSize:22,fontWeight:'800'},muted:{color:'#94a3b8',fontSize:13,lineHeight:19},
-  label:{color:'#cbd5e1',fontSize:13,fontWeight:'700'},input:{backgroundColor:'#111c2d',borderColor:'#26364d',borderWidth:1,borderRadius:12,padding:14,color:'#fff'},
+  label:{color:'#cbd5e1',fontSize:13,fontWeight:'700',marginTop:10},input:{backgroundColor:'#111c2d',borderColor:'#26364d',borderWidth:1,borderRadius:12,padding:14,color:'#fff'},
   button:{backgroundColor:'#2563eb',paddingVertical:12,paddingHorizontal:15,borderRadius:12,alignItems:'center',marginVertical:4},secondary:{backgroundColor:'#172338',borderWidth:1,borderColor:'#334155'},disabled:{opacity:.5},buttonText:{color:'#fff',fontWeight:'800'},
   error:{color:'#fecaca',backgroundColor:'#451a1a',padding:10,borderRadius:9,margin:10},notice:{color:'#bfdbfe',backgroundColor:'#172554',padding:10,borderRadius:9,margin:10},
   top:{padding:16,flexDirection:'row',alignItems:'center',justifyContent:'space-between'},tabs:{maxHeight:54,flexGrow:0,paddingHorizontal:10},tab:{padding:12,marginHorizontal:4,borderRadius:10,backgroundColor:'#111c2d'},tabActive:{backgroundColor:'#1d4ed8'},tabText:{color:'#cbd5e1',fontWeight:'700'},tabTextActive:{color:'#fff'},
   content:{flex:1,paddingHorizontal:14,paddingTop:8},stats:{flexDirection:'row',flexWrap:'wrap',gap:10},stat:{width:'48%',backgroundColor:'#111c2d',borderRadius:14,padding:14,marginBottom:4},statValue:{color:'#fff',fontSize:18,fontWeight:'900',marginTop:6},
   section:{color:'#f8fafc',fontWeight:'800',fontSize:17,marginVertical:14},record:{backgroundColor:'#111c2d',borderColor:'#26364d',borderWidth:1,borderRadius:12,padding:13,marginBottom:9},recordTitle:{color:'#f8fafc',fontWeight:'800',fontSize:14},
-  bottom:{padding:12,borderTopWidth:1,borderTopColor:'#1e293b'}
+  choice:{backgroundColor:'#0b1422',borderColor:'#26364d',borderWidth:1,borderRadius:10,padding:12,marginVertical:5},choiceActive:{borderColor:'#60a5fa',backgroundColor:'#172554'},\n  bottom:{padding:12,borderTopWidth:1,borderTopColor:'#1e293b'}
 });
