@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable,
+  ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Platform, Pressable,
   SafeAreaView, ScrollView, StyleSheet, Text, TextInput, View
 } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
@@ -78,7 +78,7 @@ export default function App() {
         api('/api/dashboard/devices',activeToken),
         api('/api/plans',activeToken),
         api('/api/resellers',activeToken),
-        api('/api/admin/customer-applications?limit=50',activeToken).catch(()=>({applications:[]}))
+        api('/api/admin/retailer/applications',activeToken).catch(()=>({applications:[]}))
       ]);
       setData({
         summary,
@@ -147,13 +147,26 @@ export default function App() {
     setToken('');setAdmin(null);setData({});setTab('overview');setOtpSent(false);
   }
   async function reviewApplication(id:string,decision:'approve'|'reject') {
-    setBusy(true);setError('');setNotice('');
-    try {
-      await api('/api/admin/customer-applications/'+encodeURIComponent(id)+'/decision',token,{
-        method:'POST',body:JSON.stringify({decision,reason:decision==='reject'?'Rejected from Signal Admin mobile app':''})
-      });
-      setNotice('Application '+decision+'d.');await load();
-    } catch(e:any){setError(e.message);} finally{setBusy(false);}
+    const reason='Please contact the retailer to correct the submitted information and resubmit.';
+    Alert.alert(
+      decision==='approve'?'Approve customer application?':'Reject customer application?',
+      decision==='approve'
+        ? 'Approval prepares the device and, when the selected plan requires a deposit, sends the customer a ROHOPay payment prompt. Continue only after checking the application and approved plan.'
+        : 'This records a rejection and sends the reason to the retailer.',
+      [
+        {text:'Cancel',style:'cancel'},
+        {text:decision==='approve'?'Approve and request deposit':'Reject application',style:decision==='reject'?'destructive':'default',onPress:async()=>{
+          setBusy(true);setError('');setNotice('');
+          try {
+            await api('/api/admin/retailer/applications/'+encodeURIComponent(id)+'/decision',token,{
+              method:'POST',body:JSON.stringify({decision,reason:decision==='reject'?reason:''})
+            });
+            setNotice(decision==='approve'?'Application approved. The backend has handled the approved deposit workflow.':'Application rejected.');
+            await load();
+          } catch(e:any){setError(e.message);} finally{setBusy(false);}
+        }}
+      ]
+    );
   }
 
   const summary = data.summary || {};
