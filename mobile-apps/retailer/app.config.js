@@ -24,6 +24,7 @@ module.exports = {
     plugins: [
       ['expo-notifications', { color: '#2563eb', defaultChannel: 'signal-retailer' }],
       ['expo-image-picker', { cameraPermission: 'Signal Retailer uses the camera to capture customer identity documents.', microphonePermission: false }],
+      ['expo-camera', { cameraPermission: 'Signal Retailer uses the camera to scan device IMEI barcodes.', microphonePermission: false, recordAudioAndroid: false, barcodeScannerEnabled: true }],
       'expo-secure-store'
     ],
     extra: {
