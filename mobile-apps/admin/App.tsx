@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Platform, Pressable,
+  ActivityIndicator, Alert, FlatList, Image, KeyboardAvoidingView, Modal, Platform, Pressable,
   SafeAreaView, ScrollView, StyleSheet, Text, TextInput, View
 } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
@@ -68,6 +68,11 @@ export default function App() {
   const [authBusy,setAuthBusy] = useState(false);
   const [error,setError] = useState('');
   const [notice,setNotice] = useState('');
+  const [selectedApplication,setSelectedApplication]=useState<AnyRecord|null>(null);
+  const [idFrontPreview,setIdFrontPreview]=useState('');
+  const [idBackPreview,setIdBackPreview]=useState('');
+  const [reviewLoading,setReviewLoading]=useState(false);
+  const [reviewReason,setReviewReason]=useState('Please contact the retailer to correct the submitted information and resubmit.');
 
   const load = useCallback(async (activeToken = token) => {
     if (!activeToken) return;
@@ -148,6 +153,20 @@ export default function App() {
     await SecureStore.deleteItemAsync(TOKEN_KEY);await SecureStore.deleteItemAsync(EMAIL_KEY);
     setToken('');setAdmin(null);setData({});setTab('overview');setOtpSent(false);
   }
+  async function openApplicationReview(item:AnyRecord){
+    setSelectedApplication(item);setIdFrontPreview('');setIdBackPreview('');setReviewLoading(true);setError('');
+    const frontKey=item.customer?.media?.customer_nin_front;
+    const backKey=item.customer?.media?.customer_nin_back;
+    try{
+      const [front,back]=await Promise.all([
+        frontKey?api('/api/admin/retailer/media?application_id='+encodeURIComponent(String(item.id))+'&key='+encodeURIComponent(String(frontKey)),token):Promise.resolve(null),
+        backKey?api('/api/admin/retailer/media?application_id='+encodeURIComponent(String(item.id))+'&key='+encodeURIComponent(String(backKey)),token):Promise.resolve(null)
+      ]);
+      setIdFrontPreview(front?.data_url||'');setIdBackPreview(back?.data_url||'');
+    }catch(e:any){setError('Could not load the customer ID images: '+e.message);}
+    finally{setReviewLoading(false);}
+  }
+
   async function reviewApplication(id:string,decision:'approve'|'reject') {
     const reason='Please contact the retailer to correct the submitted information and resubmit.';
     Alert.alert(
@@ -164,7 +183,7 @@ export default function App() {
               method:'POST',body:JSON.stringify({decision,reason:decision==='reject'?reason:''})
             });
             setNotice(decision==='approve'?'Application approved. The backend has handled the approved deposit workflow.':'Application rejected.');
-            await load();
+            setSelectedApplication(null);await load();
           } catch(e:any){setError(e.message);} finally{setBusy(false);}
         }}
       ]
@@ -201,9 +220,36 @@ export default function App() {
     <View style={styles.content}>
       {tab==='overview'?<ScrollView><View style={styles.stats}><Stat label="Devices" value={summary.total_devices??summary.device_count}/><Stat label="Active" value={summary.active_devices}/><Stat label="Outstanding (UGX)" value={summary.outstanding_ugx}/><Stat label="Payments" value={summary.total_payments??summary.payment_count}/></View><Text style={styles.section}>Recent devices</Text>{(data.devices||[]).slice(0,8).map((item:AnyRecord,i:number)=><RecordCard key={item.imei||i} item={item} titleKey="customer_name"/>)}</ScrollView>:null}
       {tab==='notifications'?<View><Text style={styles.section}>Device notifications</Text><Text style={styles.muted}>Push alerts are delivered by the existing API when an application, payment, or device workflow changes. Keep this screen open to view notification banners.</Text><Button title="Enable / refresh push registration" onPress={()=>registerPush(token)}/></View>:null}
-      {tab!=='overview'&&tab!=='notifications'?<FlatList data={list} keyExtractor={(item:any,i)=>String(item.id||item.imei||item.email||i)} renderItem={({item}:any)=><View><RecordCard item={item} titleKey={tab==='devices'?'customer_name':tab==='retailers'?'name':tab==='applications'?'customer_name':tab==='payments'?'customer_name':'plan_name'}/>{tab==='applications'&&item.status==='pending'?<View style={styles.actions}><Button title="Approve" onPress={()=>reviewApplication(String(item.id),'approve')}/><Button title="Reject" secondary onPress={()=>reviewApplication(String(item.id),'reject')}/></View>:null}</View>} ListEmptyComponent={<Text style={styles.muted}>No records returned for this section.</Text>}/>:null}
+      {tab!=='overview'&&tab!=='notifications'?<FlatList data={list} keyExtractor={(item:any,i)=>String(item.id||item.imei||item.email||i)} renderItem={({item}:any)=><View><RecordCard item={item} titleKey={tab==='devices'?'customer_name':tab==='retailers'?'name':tab==='applications'?'customer_name':tab==='payments'?'customer_name':'plan_name'}/>{tab==='applications'&&item.status==='pending'?<Button title="Review application and ID" onPress={()=>openApplicationReview(item)}/>:null}</View>} ListEmptyComponent={<Text style={styles.muted}>No records returned for this section.</Text>}/>:null}
     </View>
     <View style={styles.bottom}><Button title="Refresh data" onPress={()=>load()} disabled={busy}/></View>
+    <Modal visible={Boolean(selectedApplication)} transparent animationType="slide" onRequestClose={()=>setSelectedApplication(null)}>
+      <View style={styles.modalBackdrop}>
+        <ScrollView style={styles.reviewModal} contentContainerStyle={{padding:18}}>
+          <Text style={styles.heading}>Customer application review</Text>
+          {selectedApplication?<><Text style={styles.section}>{selectedApplication.customer?.full_name||'Customer'}</Text>
+          <Text style={styles.muted}>Phone: {selectedApplication.customer?.phone||'—'}</Text>
+          <Text style={styles.muted}>NIN: {selectedApplication.customer?.nin||'—'}</Text>
+          <Text style={styles.muted}>IMEI: {selectedApplication.device?.imei||'—'}</Text>
+          <Text style={styles.muted}>Device: {selectedApplication.device?.device_model||'—'}</Text>
+          <Text style={styles.muted}>Plan: {selectedApplication.plan_name||'—'}</Text>
+          <Text style={styles.muted}>Initial deposit: UGX {Number(selectedApplication.deposit_amount_ugx||0).toLocaleString('en-UG')}</Text>
+          <Text style={styles.muted}>Deposit paid: UGX {Number(selectedApplication.deposit_paid_ugx||0).toLocaleString('en-UG')}</Text>
+          <Text style={styles.section}>National ID verification</Text>
+          {reviewLoading?<ActivityIndicator color="#60a5fa"/>:<View style={styles.idImages}>
+            <View style={styles.idImageBox}><Text style={styles.label}>Front</Text>{idFrontPreview?<Image source={{uri:idFrontPreview}} style={styles.idImage} resizeMode="contain"/>:<Text style={styles.muted}>Front image unavailable</Text>}</View>
+            <View style={styles.idImageBox}><Text style={styles.label}>Back</Text>{idBackPreview?<Image source={{uri:idBackPreview}} style={styles.idImage} resizeMode="contain"/>:<Text style={styles.muted}>Back image unavailable</Text>}</View>
+          </View>}
+          <Text style={styles.label}>Rejection reason (if rejecting)</Text>
+          <TextInput value={reviewReason} onChangeText={setReviewReason} multiline style={[styles.input,{minHeight:72,textAlignVertical:'top'}]}/>
+          <Button title="Approve and send deposit prompt" onPress={()=>reviewApplication(String(selectedApplication.id),'approve')} disabled={reviewLoading}/>
+          <Button title="Reject application" secondary onPress={()=>reviewApplication(String(selectedApplication.id),'reject')} disabled={reviewLoading||!reviewReason.trim()}/>
+          </>:null}
+          <Button title="Close review" secondary onPress={()=>setSelectedApplication(null)}/>
+        </ScrollView>
+      </View>
+    </Modal>
+
   </SafeAreaView>;
 }
 
@@ -216,5 +262,5 @@ const styles=StyleSheet.create({
   error:{color:'#fecaca',backgroundColor:'#451a1a',padding:10,borderRadius:9,margin:10},notice:{color:'#bfdbfe',backgroundColor:'#172554',padding:10,borderRadius:9,margin:10},
   top:{padding:16,flexDirection:'row',alignItems:'center',justifyContent:'space-between'},tabs:{maxHeight:54,flexGrow:0,paddingHorizontal:10},tab:{padding:12,marginHorizontal:4,borderRadius:10,backgroundColor:'#111c2d'},tabActive:{backgroundColor:'#1d4ed8'},tabText:{color:'#cbd5e1',fontWeight:'700'},tabTextActive:{color:'#fff'},
   content:{flex:1,paddingHorizontal:14,paddingTop:8},stats:{flexDirection:'row',flexWrap:'wrap',gap:10},stat:{width:'48%',backgroundColor:'#111c2d',borderRadius:14,padding:14,marginBottom:4},statValue:{color:'#fff',fontSize:22,fontWeight:'900',marginTop:6},
-  section:{color:'#f8fafc',fontWeight:'800',fontSize:17,marginVertical:14},record:{backgroundColor:'#111c2d',borderColor:'#26364d',borderWidth:1,borderRadius:12,padding:13,marginBottom:9},recordTitle:{color:'#f8fafc',fontWeight:'800',fontSize:14},actions:{flexDirection:'row',gap:8,marginBottom:10},bottom:{padding:12,borderTopWidth:1,borderTopColor:'#1e293b'}
+  modalBackdrop:{flex:1,backgroundColor:'rgba(0,0,0,0.82)',justifyContent:'center',padding:14},reviewModal:{maxHeight:'92%',backgroundColor:'#111c2d',borderRadius:18},idImages:{flexDirection:'row',gap:10},idImageBox:{flex:1,minWidth:0},idImage:{width:'100%',height:160,backgroundColor:'#fff',borderRadius:8,marginTop:6},\n  section:{color:'#f8fafc',fontWeight:'800',fontSize:17,marginVertical:14},record:{backgroundColor:'#111c2d',borderColor:'#26364d',borderWidth:1,borderRadius:12,padding:13,marginBottom:9},recordTitle:{color:'#f8fafc',fontWeight:'800',fontSize:14},actions:{flexDirection:'row',gap:8,marginBottom:10},bottom:{padding:12,borderTopWidth:1,borderTopColor:'#1e293b'}
 });
