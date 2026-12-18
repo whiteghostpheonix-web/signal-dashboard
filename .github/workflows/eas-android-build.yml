@@ -33,6 +33,14 @@ jobs:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}
 
+      - name: Install Admin app dependencies
+        working-directory: mobile-apps/admin
+        run: npm install --no-package-lock
+
+      - name: Install Retailer app dependencies
+        working-directory: mobile-apps/retailer
+        run: npm install --no-package-lock
+
       - name: Link EAS projects and persist project IDs
         shell: bash
         env:
