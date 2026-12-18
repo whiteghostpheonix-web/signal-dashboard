@@ -1,0 +1,204 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable,
+  SafeAreaView, ScrollView, StyleSheet, Text, TextInput, View
+} from 'react-native';
+import * as SecureStore from 'expo-secure-store';
+import * as Notifications from 'expo-notifications';
+
+const API = process.env.EXPO_PUBLIC_API_BASE_URL || 'https://device-finance-api.whiteghostpheonix.workers.dev';
+const TOKEN_KEY = 'signal_admin_session';
+const EMAIL_KEY = 'signal_admin_email';
+
+type AnyRecord = Record<string, any>;
+type Tab = 'overview' | 'devices' | 'plans' | 'retailers' | 'applications' | 'notifications';
+
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowBanner: true,
+    shouldShowList: true,
+    shouldPlaySound: true,
+    shouldSetBadge: false
+  })
+});
+
+async function api(path: string, token?: string, options: RequestInit = {}) {
+  const response = await fetch(API + path, {
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: 'Bearer ' + token } : {}),
+      ...(options.headers || {})
+    }
+  });
+  const raw = await response.text();
+  let body: any = null;
+  try { body = raw ? JSON.parse(raw) : null; } catch { body = { error: raw }; }
+  if (!response.ok) {
+    const error: any = new Error(body?.error || 'Request failed (' + response.status + ')');
+    error.status = response.status;
+    throw error;
+  }
+  return body;
+}
+
+function Button({ title, onPress, secondary = false, disabled = false }: any) {
+  return <Pressable disabled={disabled} onPress={onPress} style={[styles.button, secondary && styles.secondary, disabled && styles.disabled]}>
+    <Text style={styles.buttonText}>{title}</Text>
+  </Pressable>;
+}
+function Stat({ label, value }: {label:string;value:any}) {
+  return <View style={styles.stat}><Text style={styles.muted}>{label}</Text><Text style={styles.statValue}>{String(value ?? 0)}</Text></View>;
+}
+function RecordCard({ item, titleKey = 'name' }: {item:AnyRecord;titleKey?:string}) {
+  const title = item[titleKey] || item.device_model || item.model || item.customer_name || item.email || item.id || 'Record';
+  const detail = [item.status, item.imei, item.phone, item.plan_name].filter(Boolean).join(' · ');
+  return <View style={styles.record}><Text style={styles.recordTitle}>{String(title)}</Text>{detail ? <Text style={styles.muted}>{detail}</Text> : null}</View>;
+}
+
+export default function App() {
+  const [token,setToken] = useState('');
+  const [email,setEmail] = useState('');
+  const [otp,setOtp] = useState('');
+  const [otpSent,setOtpSent] = useState(false);
+  const [admin,setAdmin] = useState<AnyRecord|null>(null);
+  const [tab,setTab] = useState<Tab>('overview');
+  const [data,setData] = useState<AnyRecord>({});
+  const [busy,setBusy] = useState(false);
+  const [authBusy,setAuthBusy] = useState(false);
+  const [error,setError] = useState('');
+  const [notice,setNotice] = useState('');
+
+  const load = useCallback(async (activeToken = token) => {
+    if (!activeToken) return;
+    setBusy(true); setError('');
+    try {
+      const [summary,devices,plans,retailers,applications] = await Promise.all([
+        api('/api/dashboard/summary',activeToken),
+        api('/api/dashboard/devices',activeToken),
+        api('/api/plans',activeToken),
+        api('/api/resellers',activeToken),
+        api('/api/admin/customer-applications?limit=50',activeToken).catch(()=>({applications:[]}))
+      ]);
+      setData({
+        summary,
+        devices:Array.isArray(devices)?devices:[],
+        plans:Array.isArray(plans)?plans:[],
+        retailers:Array.isArray(retailers)?retailers:[],
+        applications:applications?.applications||[]
+      });
+    } catch(e:any) {
+      setError(e.message);
+      if(e.status===401){await SecureStore.deleteItemAsync(TOKEN_KEY);setToken('');setAdmin(null);}
+    } finally { setBusy(false); }
+  },[token]);
+
+  const registerPush = useCallback(async (activeToken:string) => {
+    if (Platform.OS !== 'android') return;
+    try {
+      await Notifications.setNotificationChannelAsync('signal-admin', {
+        name:'Signal Admin alerts', importance:Notifications.AndroidImportance.MAX,
+        vibrationPattern:[0,250,150,250], lightColor:'#2563eb'
+      });
+      const permission = await Notifications.requestPermissionsAsync();
+      if (permission.status !== 'granted') return;
+      const nativeToken = await Notifications.getDevicePushTokenAsync();
+      if (nativeToken.type !== 'fcm' || !nativeToken.data) throw new Error('Android did not return an FCM device token.');
+      await api('/api/admin/push-token',activeToken,{method:'POST',body:JSON.stringify({fcm_token:nativeToken.data})});
+      setNotice('Push notifications are enabled on this device.');
+    } catch(e:any) {
+      setNotice('Push setup is not ready: ' + e.message);
+    }
+  },[]);
+
+  useEffect(() => {
+    (async()=>{
+      const saved = await SecureStore.getItemAsync(TOKEN_KEY);
+      const savedEmail = await SecureStore.getItemAsync(EMAIL_KEY);
+      if(!saved) return;
+      try {
+        const result = await api('/api/admin/me',saved);
+        setToken(saved); setEmail(savedEmail||result.admin?.email||''); setAdmin(result.admin||null);
+        await load(saved); await registerPush(saved);
+      } catch { await SecureStore.deleteItemAsync(TOKEN_KEY); }
+    })();
+  },[]);
+
+  async function requestOtp() {
+    setAuthBusy(true);setError('');setNotice('');
+    try {
+      await api('/api/admin/request-otp',undefined,{method:'POST',body:JSON.stringify({email:email.trim().toLowerCase()})});
+      setEmail(email.trim().toLowerCase());setOtpSent(true);setNotice('If this email is authorized, a six-digit code has been sent.');
+    } catch(e:any){setError(e.message);} finally{setAuthBusy(false);}
+  }
+  async function verifyOtp() {
+    setAuthBusy(true);setError('');
+    try {
+      const result=await api('/api/admin/verify-otp',undefined,{method:'POST',body:JSON.stringify({email:email.trim().toLowerCase(),otp:otp.trim()})});
+      await SecureStore.setItemAsync(TOKEN_KEY,result.token);
+      await SecureStore.setItemAsync(EMAIL_KEY,result.admin?.email||email.trim().toLowerCase());
+      setToken(result.token);setAdmin(result.admin||null);setOtp('');setOtpSent(false);
+      await load(result.token);await registerPush(result.token);
+    } catch(e:any){setError(e.message);} finally{setAuthBusy(false);}
+  }
+  async function logout() {
+    try { if(token) await api('/api/admin/logout',token,{method:'POST'}); } catch {}
+    await SecureStore.deleteItemAsync(TOKEN_KEY);await SecureStore.deleteItemAsync(EMAIL_KEY);
+    setToken('');setAdmin(null);setData({});setTab('overview');setOtpSent(false);
+  }
+  async function reviewApplication(id:string,decision:'approve'|'reject') {
+    setBusy(true);setError('');setNotice('');
+    try {
+      await api('/api/admin/customer-applications/'+encodeURIComponent(id)+'/decision',token,{
+        method:'POST',body:JSON.stringify({decision,reason:decision==='reject'?'Rejected from Signal Admin mobile app':''})
+      });
+      setNotice('Application '+decision+'d.');await load();
+    } catch(e:any){setError(e.message);} finally{setBusy(false);}
+  }
+
+  const summary = data.summary || {};
+  const tabs:Tab[]=['overview','devices','plans','retailers','applications','notifications'];
+  const list = useMemo(()=>{
+    if(tab==='devices')return data.devices||[];
+    if(tab==='plans')return data.plans||[];
+    if(tab==='retailers')return data.retailers||[];
+    if(tab==='applications')return data.applications||[];
+    return [];
+  },[tab,data]);
+
+  if(!token) return <SafeAreaView style={styles.safe}><KeyboardAvoidingView behavior={Platform.OS==='ios'?'padding':undefined} style={styles.authWrap}>
+    <View style={styles.brand}><Text style={styles.brandMark}>S</Text><View><Text style={styles.eyebrow}>SIGNAL ELECTRONICS</Text><Text style={styles.heading}>Admin mobile</Text></View></View>
+    <Text style={styles.muted}>Secure sign-in uses the same registered Admin email and one-time code as the existing portal.</Text>
+    {error?<Text style={styles.error}>{error}</Text>:null}{notice?<Text style={styles.notice}>{notice}</Text>:null}
+    <Text style={styles.label}>Registered Admin email</Text>
+    <TextInput value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" placeholder="admin@example.com" placeholderTextColor="#718096" style={styles.input}/>
+    {otpSent?<><Text style={styles.label}>Six-digit code</Text><TextInput value={otp} onChangeText={v=>setOtp(v.replace(/\D/g,'').slice(0,6))} keyboardType="number-pad" maxLength={6} placeholder="000000" placeholderTextColor="#718096" style={styles.input}/></>:null}
+    <Button title={authBusy?'Please wait…':otpSent?'Verify and sign in':'Send sign-in code'} disabled={authBusy||!email.trim()||(otpSent&&otp.length!==6)} onPress={otpSent?verifyOtp:requestOtp}/>
+    {otpSent?<Button title="Change email" secondary onPress={()=>{setOtpSent(false);setOtp('');setError('');}}/>:null}
+  </KeyboardAvoidingView></SafeAreaView>;
+
+  return <SafeAreaView style={styles.safe}>
+    <View style={styles.top}><View><Text style={styles.eyebrow}>SIGNAL ELECTRONICS</Text><Text style={styles.heading}>Admin workspace</Text><Text style={styles.muted}>{admin?.display_name||email} · {admin?.role||'Admin'}</Text></View><Button title="Sign out" secondary onPress={logout}/></View>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabs}>{tabs.map(t=><Pressable key={t} onPress={()=>setTab(t)} style={[styles.tab,tab===t&&styles.tabActive]}><Text style={[styles.tabText,tab===t&&styles.tabTextActive]}>{t[0].toUpperCase()+t.slice(1)}</Text></Pressable>)}</ScrollView>
+    {error?<Text style={styles.error}>{error}</Text>:null}{notice?<Text style={styles.notice}>{notice}</Text>:null}
+    {busy?<ActivityIndicator color="#60a5fa" style={{margin:20}}/>:null}
+    <View style={styles.content}>
+      {tab==='overview'?<ScrollView><View style={styles.stats}><Stat label="Devices" value={summary.total_devices??summary.device_count}/><Stat label="Active" value={summary.active_devices}/><Stat label="Outstanding (UGX)" value={summary.outstanding_ugx}/><Stat label="Payments" value={summary.total_payments??summary.payment_count}/></View><Text style={styles.section}>Recent devices</Text>{(data.devices||[]).slice(0,8).map((item:AnyRecord,i:number)=><RecordCard key={item.imei||i} item={item} titleKey="customer_name"/>)}</ScrollView>:null}
+      {tab==='notifications'?<View><Text style={styles.section}>Device notifications</Text><Text style={styles.muted}>Push alerts are delivered by the existing API when an application, payment, or device workflow changes. Keep this screen open to view notification banners.</Text><Button title="Enable / refresh push registration" onPress={()=>registerPush(token)}/></View>:null}
+      {tab!=='overview'&&tab!=='notifications'?<FlatList data={list} keyExtractor={(item:any,i)=>String(item.id||item.imei||item.email||i)} renderItem={({item}:any)=><View><RecordCard item={item} titleKey={tab==='devices'?'customer_name':tab==='retailers'?'name':tab==='applications'?'customer_name':'plan_name'}/>{tab==='applications'&&item.status==='pending'?<View style={styles.actions}><Button title="Approve" onPress={()=>reviewApplication(String(item.id),'approve')}/><Button title="Reject" secondary onPress={()=>reviewApplication(String(item.id),'reject')}/></View>:null}</View>} ListEmptyComponent={<Text style={styles.muted}>No records returned for this section.</Text>}/>:null}
+    </View>
+    <View style={styles.bottom}><Button title="Refresh data" onPress={()=>load()} disabled={busy}/></View>
+  </SafeAreaView>;
+}
+
+const styles=StyleSheet.create({
+  safe:{flex:1,backgroundColor:'#060b14'},authWrap:{flex:1,justifyContent:'center',padding:24,gap:14},
+  brand:{flexDirection:'row',alignItems:'center',gap:12,marginBottom:12},brandMark:{width:48,height:48,borderRadius:15,backgroundColor:'#2563eb',color:'#fff',textAlign:'center',textAlignVertical:'center',fontSize:26,fontWeight:'900',overflow:'hidden'},
+  eyebrow:{color:'#60a5fa',fontSize:11,fontWeight:'800',letterSpacing:2},heading:{color:'#f8fafc',fontSize:23,fontWeight:'800'},muted:{color:'#94a3b8',fontSize:13,lineHeight:19},
+  label:{color:'#cbd5e1',fontSize:13,fontWeight:'700'},input:{backgroundColor:'#111c2d',borderColor:'#26364d',borderWidth:1,borderRadius:12,padding:14,color:'#fff'},
+  button:{backgroundColor:'#2563eb',paddingVertical:12,paddingHorizontal:16,borderRadius:12,alignItems:'center',marginVertical:4},secondary:{backgroundColor:'#172338',borderWidth:1,borderColor:'#334155'},disabled:{opacity:.5},buttonText:{color:'#fff',fontWeight:'800'},
+  error:{color:'#fecaca',backgroundColor:'#451a1a',padding:10,borderRadius:9,margin:10},notice:{color:'#bfdbfe',backgroundColor:'#172554',padding:10,borderRadius:9,margin:10},
+  top:{padding:16,flexDirection:'row',alignItems:'center',justifyContent:'space-between'},tabs:{maxHeight:54,flexGrow:0,paddingHorizontal:10},tab:{padding:12,marginHorizontal:4,borderRadius:10,backgroundColor:'#111c2d'},tabActive:{backgroundColor:'#1d4ed8'},tabText:{color:'#cbd5e1',fontWeight:'700'},tabTextActive:{color:'#fff'},
+  content:{flex:1,paddingHorizontal:14,paddingTop:8},stats:{flexDirection:'row',flexWrap:'wrap',gap:10},stat:{width:'48%',backgroundColor:'#111c2d',borderRadius:14,padding:14,marginBottom:4},statValue:{color:'#fff',fontSize:22,fontWeight:'900',marginTop:6},
+  section:{color:'#f8fafc',fontWeight:'800',fontSize:17,marginVertical:14},record:{backgroundColor:'#111c2d',borderColor:'#26364d',borderWidth:1,borderRadius:12,padding:13,marginBottom:9},recordTitle:{color:'#f8fafc',fontWeight:'800',fontSize:14},actions:{flexDirection:'row',gap:8,marginBottom:10},bottom:{padding:12,borderTopWidth:1,borderTopColor:'#1e293b'}
+});
