@@ -105,7 +105,7 @@ export default function App() {
       const permission = await Notifications.requestPermissionsAsync();
       if (permission.status !== 'granted') return;
       const nativeToken = await Notifications.getDevicePushTokenAsync();
-      if (nativeToken.type !== 'fcm' || !nativeToken.data) throw new Error('Android did not return an FCM device token.');
+      if (!nativeToken.data) throw new Error('Android did not return an FCM device token.');
       await api('/api/admin/push-token',activeToken,{method:'POST',body:JSON.stringify({fcm_token:nativeToken.data})});
       setNotice('Push notifications are enabled on this device.');
     } catch(e:any) {
