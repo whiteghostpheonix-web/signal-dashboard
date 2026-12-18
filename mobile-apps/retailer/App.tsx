@@ -39,6 +39,7 @@ function Card({item}:any){
   return <View style={styles.record}><Text style={styles.recordTitle}>{String(title)}</Text>{detail?<Text style={styles.muted}>{detail}</Text>:null}</View>;
 }
 function money(v:any){return 'UGX '+new Intl.NumberFormat('en-UG').format(Number(v||0));}
+function validImei(value:string){const s=String(value||'').replace(/\\D/g,'');if(!/^\\d{15}$/.test(s))return false;let sum=0;for(let i=0;i<s.length;i++){let n=Number(s[i]);if(i%2===1){n*=2;if(n>9)n-=9;}sum+=n;}return sum%10===0;}
 
 export default function App(){
   const [token,setToken]=useState('');
@@ -102,7 +103,7 @@ export default function App(){
       const permission=await Notifications.requestPermissionsAsync();
       if(permission.status!=='granted')return;
       const nativeToken=await Notifications.getDevicePushTokenAsync();
-      if(nativeToken.type!=='fcm'||!nativeToken.data)throw new Error('Android did not return an FCM device token.');
+      if(!nativeToken.data)throw new Error('Android did not return an FCM device token.');
       await api('/api/retailer/push-token',activeToken,{method:'POST',body:JSON.stringify({fcm_token:nativeToken.data})});
       setNotice('Push notifications are enabled on this device.');
     }catch(e:any){setNotice('Push setup is not ready: '+e.message);}
