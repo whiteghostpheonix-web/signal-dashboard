@@ -36,7 +36,7 @@ jobs:
 
       - name: Install Admin app dependencies
         working-directory: mobile-apps/admin
-        run: npm install --no-package-lock
+        run: npm install
 
       - name: Install Retailer app dependencies
         working-directory: mobile-apps/retailer
