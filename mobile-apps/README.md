@@ -3,7 +3,7 @@
 This folder contains two separate Android applications. They are additive and do not modify the existing Admin or Retailer web portals.
 
 - **Signal Admin** — uses the existing Admin email OTP/session API and existing admin dashboard endpoints.
-- **Signal Retailer** — uses the existing Retailer email OTP/session API and existing retailer workflow endpoints.
+- **Signal Retailer** — uses the existing Retailer email OTP/session API and existing retailer workflow endpoints; includes customer ID front/back camera capture, IMEI barcode scanning with checksum validation, application submission, commission withdrawal requests, and secure DPC provisioning QR generation after the backend confirms eligibility.
 - Both apps use the production device-finance API and the existing D1-backed records. They do not create a second customer, device, plan, payment, or commission database.
 - Android push notifications use native FCM device tokens. The API already stores Admin and Retailer tokens and sends FCM v1 messages using the existing Firebase service-account Worker secret.
 
@@ -11,7 +11,7 @@ This folder contains two separate Android applications. They are additive and do
 
 The backend sender is already configured for the Firebase project. Each Android app still needs its own Android app registration in that same Firebase project and its matching `google-services.json`.
 
-Do not commit Firebase configuration files or service-account credentials. Supply each app's matching file to EAS as a **file environment variable** named `GOOGLE_SERVICES_JSON`, or place it locally as `google-services.json` (ignored by Git). The app config attaches the file when it exists. Push registration will report an actionable error if the Android Firebase config is not present in a native build.
+Do not commit Firebase configuration files or service-account credentials. Supply each app's matching file to EAS as a **file environment variable** named `GOOGLE_SERVICES_JSON`, or place it locally as `google-services.json` (ignored by Git). The app config attaches the file when it exists. Push registration will report an actionable error if the Android Firebase config is not present in a native build. Each app must have its own Android Firebase app registration/package mapping in the same existing Firebase project.
 
 The Firebase service-account JSON belongs only in the existing Cloudflare Worker secret; it must never be copied into either mobile app.
 
@@ -33,7 +33,7 @@ npx expo install --check
 npx eas build --platform android --profile preview
 ```
 
-For production APK/AAB builds, use the `production` profile. EAS CLI authentication and the relevant EAS project configuration must be supplied by the release environment. Do not run a production release until the Firebase Android file and EAS project configuration have been attached and the apps have been tested on real Android devices.
+For production APK/AAB builds, use the `production` profile. Run `eas init` once in each app folder to create/link its EAS project, then keep the generated project ID in that app's Expo config. EAS CLI authentication and the relevant EAS project configuration must be supplied by the release environment. Remote push notifications require a development or release build; Expo Go on Android does not provide remote notification delivery. Do not run a production release until the Firebase Android file and EAS project configuration have been attached and the apps have been tested on real Android devices.
 
 ## API integration
 
