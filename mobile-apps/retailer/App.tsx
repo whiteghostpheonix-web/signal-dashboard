@@ -356,5 +356,6 @@ const styles=StyleSheet.create({
   content:{flex:1,paddingHorizontal:14,paddingTop:8},stats:{flexDirection:'row',flexWrap:'wrap',gap:10},stat:{width:'48%',backgroundColor:'#111c2d',borderRadius:14,padding:14,marginBottom:4},statValue:{color:'#fff',fontSize:18,fontWeight:'900',marginTop:6},
   section:{color:'#f8fafc',fontWeight:'800',fontSize:17,marginVertical:14},record:{backgroundColor:'#111c2d',borderColor:'#26364d',borderWidth:1,borderRadius:12,padding:13,marginBottom:9},recordTitle:{color:'#f8fafc',fontWeight:'800',fontSize:14},
   cameraPreview:{width:'100%',height:280,borderRadius:12,overflow:'hidden'},modalBackdrop:{flex:1,backgroundColor:'rgba(0,0,0,0.82)',justifyContent:'center',alignItems:'center',padding:18},modalCard:{width:'100%',maxWidth:380,backgroundColor:'#111c2d',borderRadius:18,padding:18,alignItems:'center',gap:14},
-  choice:{backgroundColor:'#0b1422',borderColor:'#26364d',borderWidth:1,borderRadius:10,padding:12,marginVertical:5},choiceActive:{borderColor:'#60a5fa',backgroundColor:'#172554'},\n  bottom:{padding:12,borderTopWidth:1,borderTopColor:'#1e293b'}
+  choice:{backgroundColor:'#0b1422',borderColor:'#26364d',borderWidth:1,borderRadius:10,padding:12,marginVertical:5},choiceActive:{borderColor:'#60a5fa',backgroundColor:'#172554'},
+  bottom:{padding:12,borderTopWidth:1,borderTopColor:'#1e293b'}
 });
