@@ -1,0 +1,39 @@
+name: Signal mobile app checks
+
+on:
+  push:
+    branches:
+      - feature/signal-admin-retailer-android-apps
+    paths:
+      - 'mobile-apps/**'
+      - '.github/workflows/mobile-apps-check.yml'
+  pull_request:
+    paths:
+      - 'mobile-apps/**'
+      - '.github/workflows/mobile-apps-check.yml'
+
+jobs:
+  check-android-apps:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [admin, retailer]
+    defaults:
+      run:
+        working-directory: mobile-apps/${{ matrix.app }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.13'
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Check Expo SDK compatibility
+        run: npx expo install --check
+      - name: TypeScript check
+        run: npm run typecheck
+      - name: Validate Expo app configuration
+        run: npx expo config --type public
+      - name: Bundle Android JavaScript
+        run: npx expo export --platform android

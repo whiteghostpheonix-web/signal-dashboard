@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "264318863726",
+    "project_id": "signal-dpc",
+    "storage_bucket": "signal-dpc.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:264318863726:android:bd56c451715d4c4b22597f",
+        "android_client_info": {
+          "package_name": "ug.co.signal.electronics.admin"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCzNgZ1iUJwHmJsRBBbRT2tNDtcrRhWXtU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:264318863726:android:d7523a375477e00322597f",
+        "android_client_info": {
+          "package_name": "ug.co.signal.electronics.retailer"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCzNgZ1iUJwHmJsRBBbRT2tNDtcrRhWXtU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
