@@ -6,7 +6,7 @@ import {
 import * as SecureStore from 'expo-secure-store';
 import * as Notifications from 'expo-notifications';
 
-const API = process.env.EXPO_PUBLIC_API_BASE_URL || 'https://device-finance-api.whiteghostpheonix.workers.dev';
+const API = 'https://device-finance-api.whiteghostpheonix.workers.dev';
 const TOKEN_KEY = 'signal_admin_session';
 const EMAIL_KEY = 'signal_admin_email';
 
