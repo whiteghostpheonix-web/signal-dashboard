@@ -7,8 +7,8 @@ on:
       - feature/signal-admin-retailer-android-apps
     paths:
       - .github/workflows/eas-android-build.yml
-      - mobile-apps/admin/app.config.js
-      - mobile-apps/retailer/app.config.js
+      - mobile-apps/admin/**
+      - mobile-apps/retailer/**
 
 permissions:
   contents: read
