@@ -22,7 +22,7 @@ module.exports = {
       permissions: ['android.permission.POST_NOTIFICATIONS']
     },
     plugins: [
-      ['expo-notifications', { icon: './assets/notification-icon.png', color: '#2563eb', defaultChannel: 'signal-retailer' }],
+      ['expo-notifications', { color: '#2563eb', defaultChannel: 'signal-retailer' }],
       'expo-secure-store'
     ],
     extra: {
