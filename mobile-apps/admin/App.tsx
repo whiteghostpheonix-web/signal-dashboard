@@ -11,7 +11,7 @@ const TOKEN_KEY = 'signal_admin_session';
 const EMAIL_KEY = 'signal_admin_email';
 
 type AnyRecord = Record<string, any>;
-type Tab = 'overview' | 'devices' | 'plans' | 'retailers' | 'applications' | 'notifications';
+type Tab = 'overview' | 'devices' | 'plans' | 'retailers' | 'applications' | 'payments' | 'notifications';
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -73,19 +73,21 @@ export default function App() {
     if (!activeToken) return;
     setBusy(true); setError('');
     try {
-      const [summary,devices,plans,retailers,applications] = await Promise.all([
+      const [summary,devices,plans,retailers,applications,paymentData] = await Promise.all([
         api('/api/dashboard/summary',activeToken),
         api('/api/dashboard/devices',activeToken),
         api('/api/plans',activeToken),
         api('/api/resellers',activeToken),
-        api('/api/admin/retailer/applications',activeToken).catch(()=>({applications:[]}))
+        api('/api/admin/retailer/applications',activeToken).catch(()=>({applications:[]})),
+        api('/api/admin/payments?limit=50',activeToken).catch(()=>({payments:[]}))
       ]);
       setData({
         summary,
         devices:Array.isArray(devices)?devices:[],
         plans:Array.isArray(plans)?plans:[],
         retailers:Array.isArray(retailers)?retailers:[],
-        applications:applications?.applications||[]
+        applications:applications?.applications||[],
+        payments:Array.isArray(paymentData)?paymentData:(paymentData?.payments||[])
       });
     } catch(e:any) {
       setError(e.message);
@@ -170,12 +172,13 @@ export default function App() {
   }
 
   const summary = data.summary || {};
-  const tabs:Tab[]=['overview','devices','plans','retailers','applications','notifications'];
+  const tabs:Tab[]=['overview','devices','plans','retailers','applications','payments','notifications'];
   const list = useMemo(()=>{
     if(tab==='devices')return data.devices||[];
     if(tab==='plans')return data.plans||[];
     if(tab==='retailers')return data.retailers||[];
     if(tab==='applications')return data.applications||[];
+    if(tab==='payments')return data.payments||[];
     return [];
   },[tab,data]);
 
@@ -198,7 +201,7 @@ export default function App() {
     <View style={styles.content}>
       {tab==='overview'?<ScrollView><View style={styles.stats}><Stat label="Devices" value={summary.total_devices??summary.device_count}/><Stat label="Active" value={summary.active_devices}/><Stat label="Outstanding (UGX)" value={summary.outstanding_ugx}/><Stat label="Payments" value={summary.total_payments??summary.payment_count}/></View><Text style={styles.section}>Recent devices</Text>{(data.devices||[]).slice(0,8).map((item:AnyRecord,i:number)=><RecordCard key={item.imei||i} item={item} titleKey="customer_name"/>)}</ScrollView>:null}
       {tab==='notifications'?<View><Text style={styles.section}>Device notifications</Text><Text style={styles.muted}>Push alerts are delivered by the existing API when an application, payment, or device workflow changes. Keep this screen open to view notification banners.</Text><Button title="Enable / refresh push registration" onPress={()=>registerPush(token)}/></View>:null}
-      {tab!=='overview'&&tab!=='notifications'?<FlatList data={list} keyExtractor={(item:any,i)=>String(item.id||item.imei||item.email||i)} renderItem={({item}:any)=><View><RecordCard item={item} titleKey={tab==='devices'?'customer_name':tab==='retailers'?'name':tab==='applications'?'customer_name':'plan_name'}/>{tab==='applications'&&item.status==='pending'?<View style={styles.actions}><Button title="Approve" onPress={()=>reviewApplication(String(item.id),'approve')}/><Button title="Reject" secondary onPress={()=>reviewApplication(String(item.id),'reject')}/></View>:null}</View>} ListEmptyComponent={<Text style={styles.muted}>No records returned for this section.</Text>}/>:null}
+      {tab!=='overview'&&tab!=='notifications'?<FlatList data={list} keyExtractor={(item:any,i)=>String(item.id||item.imei||item.email||i)} renderItem={({item}:any)=><View><RecordCard item={item} titleKey={tab==='devices'?'customer_name':tab==='retailers'?'name':tab==='applications'?'customer_name':tab==='payments'?'customer_name':'plan_name'}/>{tab==='applications'&&item.status==='pending'?<View style={styles.actions}><Button title="Approve" onPress={()=>reviewApplication(String(item.id),'approve')}/><Button title="Reject" secondary onPress={()=>reviewApplication(String(item.id),'reject')}/></View>:null}</View>} ListEmptyComponent={<Text style={styles.muted}>No records returned for this section.</Text>}/>:null}
     </View>
     <View style={styles.bottom}><Button title="Refresh data" onPress={()=>load()} disabled={busy}/></View>
   </SafeAreaView>;
