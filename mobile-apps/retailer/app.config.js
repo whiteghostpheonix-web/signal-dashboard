@@ -1,0 +1,32 @@
+const fs = require('node:fs');
+const path = require('node:path');
+
+const suppliedGoogleServices = process.env.GOOGLE_SERVICES_JSON || './google-services.json';
+const googleServicesPath = path.isAbsolute(suppliedGoogleServices)
+  ? suppliedGoogleServices
+  : path.resolve(__dirname, suppliedGoogleServices);
+const hasGoogleServices = fs.existsSync(googleServicesPath);
+
+module.exports = {
+  expo: {
+    name: 'Signal Retailer',
+    slug: 'signal-retailer-android',
+    version: '1.0.0',
+    orientation: 'portrait',
+    userInterfaceStyle: 'dark',
+    newArchEnabled: true,
+    android: {
+      package: 'ug.co.signal.electronics.retailer',
+      versionCode: 1,
+      ...(hasGoogleServices ? { googleServicesFile: googleServicesPath } : {}),
+      permissions: ['android.permission.POST_NOTIFICATIONS']
+    },
+    plugins: [
+      ['expo-notifications', { icon: './assets/notification-icon.png', color: '#2563eb', defaultChannel: 'signal-retailer' }],
+      'expo-secure-store'
+    ],
+    extra: {
+      apiBaseUrl: process.env.EXPO_PUBLIC_API_BASE_URL || 'https://device-finance-api.whiteghostpheonix.workers.dev'
+    }
+  }
+};
