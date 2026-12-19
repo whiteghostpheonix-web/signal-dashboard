@@ -3,6 +3,7 @@ import { Modal } from './Modal.jsx';
 import { api } from '../config.js';
 import QRCode from 'qrcode';
 import { DocumentScanner } from './DocumentScanner.jsx';
+import { isValidDeviceIdentifier } from '../deviceIdentifier.js';
 
 const COMPONENT = 'ug.co.signalelectronics.devicefinance/.SignalDeviceAdminReceiver';
 const SERVER_URL = 'https://device-finance-api.whiteghostpheonix.workers.dev';
@@ -45,7 +46,11 @@ export function AddDeviceForm({ onClose, onSuccess, toast }) {
   }, [planId]);
 
   async function register() {
-    if (!imei) return toast('IMEI required', 'error');
+    const identifier = String(imei || '').trim();
+    if (!identifier) return toast('IMEI required', 'error');
+    if (!isValidDeviceIdentifier(identifier)) {
+      return toast('Enter a valid 15-digit IMEI with a correct check digit, or a supported 16-character Android ID.', 'error');
+    }
     if (!planId) return toast('Select the approved payment plan before registering and provisioning this device.', 'error');
     setBusy(true);
     setErr(null);
@@ -61,7 +66,7 @@ export function AddDeviceForm({ onClose, onSuccess, toast }) {
       const registration = await api('/api/devices', {
         method: 'POST',
         body: JSON.stringify({
-          imei, customer_name: name, customer_phone: phone,
+          imei: identifier, customer_name: name, customer_phone: phone,
           reseller_email: resellerEmail || undefined,
           pending_plan_id: planId || null,
           start_date: startDate,
@@ -73,7 +78,7 @@ export function AddDeviceForm({ onClose, onSuccess, toast }) {
       // Generate the Android Device Owner QR using the currently published production APK.
       const versionCode = Number(release.version_code);
       if (!Number.isSafeInteger(versionCode) || versionCode < 1) throw new Error('The published DPC version code is invalid.');
-      const payloadJson = JSON.stringify(buildPayload(imei, planId || null, startDate, enrollmentToken, apkUrl.toString(), checksum, versionCode));
+      const payloadJson = JSON.stringify(buildPayload(identifier, planId || null, startDate, enrollmentToken, apkUrl.toString(), checksum, versionCode));
       const url = await QRCode.toDataURL(payloadJson, { width: 400, margin: 2 });
 
       setQrDataUrl(url);
@@ -99,7 +104,7 @@ export function AddDeviceForm({ onClose, onSuccess, toast }) {
 
           <div className="form-grid">
             <label className="field"><span>Device IMEI / Android ID *</span>
-              <input value={imei} onChange={e => setImei(e.target.value.trim())} placeholder="15-digit IMEI or Android ID" required /></label>
+              <input value={imei} onChange={e => setImei(e.target.value.trim())} placeholder="15-digit IMEI or 16-character Android ID" required /></label>
             <DocumentScanner mode="imei" onResult={result => result.imei && setImei(result.imei)} />
             <label className="field"><span>Customer Phone</span>
               <input value={phone} onChange={e => setPhone(e.target.value)} placeholder="+256 7XX XXX XXX" /></label>
