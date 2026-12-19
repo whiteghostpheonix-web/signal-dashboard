@@ -1,12 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { Modal } from './components/Modal.jsx';
 import { PaymentForm } from './components/PaymentForm.jsx';
+import { DeviceWhitelistForm } from './components/DeviceWhitelistForm.jsx';
 import { api } from './config.js';
 
 export default function DeviceDetail({ imei, onClose, toast }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [payFor, setPayFor] = useState(null);
+  const [showWhitelist, setShowWhitelist] = useState(false);
 
   async function load() {
     try { setData(await api(`/api/dashboard/devices/${imei}`)); }
@@ -26,6 +28,11 @@ export default function DeviceDetail({ imei, onClose, toast }) {
             <div style={{color: '#999', fontSize: 13}}>{data.device.customer_phone}</div>
             <div className="label" style={{marginTop: 12}}>Status</div>
             <span className={`badge ${data.device.status}`}>{data.device.status}</span>
+            <div style={{ marginTop: 12 }}>
+              <button className="btn btn-primary btn-sm" onClick={() => setShowWhitelist(true)}>
+                Manage approved apps
+              </button>
+            </div>
           </div>
 
           <h3 style={{fontSize: 15, color: '#666'}}>Payment Schedule</h3>
@@ -66,6 +73,7 @@ export default function DeviceDetail({ imei, onClose, toast }) {
           </table>
 
           {payFor && <PaymentForm schedule={payFor} onClose={() => setPayFor(null)} onSuccess={load} toast={toast} />}
+          {showWhitelist && <DeviceWhitelistForm imei={imei} onClose={() => setShowWhitelist(false)} onSuccess={load} toast={toast} />}
         </>
       )}
     </Modal>
