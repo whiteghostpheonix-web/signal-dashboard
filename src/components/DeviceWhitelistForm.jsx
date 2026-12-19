@@ -12,7 +12,7 @@ export function DeviceWhitelistForm({ imei, onClose, onSuccess, toast }) {
 
   useEffect(() => {
     let active = true;
-    api(\`/api/devices/\${encodeURIComponent(imei)}/whitelist\`)
+    api('/api/devices/' + encodeURIComponent(imei) + '/whitelist')
       .then(result => {
         if (active) setValue((result.packages || []).join('\n'));
       })
@@ -33,7 +33,7 @@ export function DeviceWhitelistForm({ imei, onClose, onSuccess, toast }) {
     setBusy(true);
     setError('');
     try {
-      await api(\`/api/devices/\${encodeURIComponent(imei)}/whitelist\`, {
+      await api('/api/devices/' + encodeURIComponent(imei) + '/whitelist', {
         method: 'PUT',
         body: JSON.stringify({ packages }),
       });
