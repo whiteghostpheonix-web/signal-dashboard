@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Modal } from './Modal.jsx';
 import { ImageUploader } from './ImageUploader.jsx';
 import { api } from '../config.js';
+import CaptureScanner from './CaptureScanner.jsx';
 
 export function ResellerForm({ email, onClose, onSuccess, toast }) {
   const [form, setForm] = useState({
@@ -81,8 +82,14 @@ export function ResellerForm({ email, onClose, onSuccess, toast }) {
           <div>
             <label className="field"><span>Reseller Photo</span>
               <ImageUploader value={form.photo || existing.photo_url} onChange={v => upd('photo', v)} label="Reseller" /></label>
-            <label className="field"><span>National ID — Front</span>
-              <ImageUploader value={form.id_front || existing.id_front_url} onChange={v => upd('id_front', v)} label="ID Front" /></label>
+            <div className="field"><span>National ID — Front (scan to prefill)</span>
+              <CaptureScanner mode="id" value={form.id_front || existing.id_front_url}
+                onImage={v => upd('id_front', v)}
+                onExtract={v => {
+                  if (v.fullName) upd('name', v.fullName);
+                  if (v.nin) upd('nin', v.nin);
+                }} label="Reseller national ID front" />
+            </div>
             <label className="field"><span>National ID — Back</span>
               <ImageUploader value={form.id_back || existing.id_back_url} onChange={v => upd('id_back', v)} label="ID Back" /></label>
           </div>

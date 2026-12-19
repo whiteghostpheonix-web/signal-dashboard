@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Modal } from './Modal.jsx';
 import { api } from '../config.js';
 import QRCode from 'qrcode';
+import CaptureScanner, { luhnValid } from './CaptureScanner.jsx';
 
 const APK_URL = 'https://device-finance-api.whiteghostpheonix.workers.dev/download/apk/signal-dpc-v0.2.1-alpha.apk';
 const APK_CHECKSUM = '3z6gmORVcNig21inY3AP3iV8SSinu0GuIZpNLYEWM2I';
@@ -48,7 +49,11 @@ export function AddDeviceForm({ onClose, onSuccess, toast }) {
   }, [planId]);
 
   async function register() {
-    if (!imei) return toast('IMEI required', 'error');
+    const identifier = imei.trim();
+    if (!identifier) return toast('IMEI required', 'error');
+    if (/^\d+$/.test(identifier) && (!/^\d{15}$/.test(identifier) || !luhnValid(identifier))) {
+      return toast('Enter a valid 15-digit IMEI with a correct check digit, or an alphanumeric Android ID.', 'error');
+    }
     setBusy(true);
     setErr(null);
     try {
@@ -87,7 +92,8 @@ export function AddDeviceForm({ onClose, onSuccess, toast }) {
 
           <div className="form-grid">
             <label className="field"><span>Device IMEI / Android ID *</span>
-              <input value={imei} onChange={e => setImei(e.target.value)} placeholder="e.g. 841bd7e1c2e5e1c0" required /></label>
+              <input value={imei} onChange={e => setImei(e.target.value.trim())} placeholder="15-digit IMEI or existing Android ID" required /></label>
+            <CaptureScanner mode="imei" value={imei} onValue={setImei} label="Device IMEI label" />
             <label className="field"><span>Customer Phone</span>
               <input value={phone} onChange={e => setPhone(e.target.value)} placeholder="+256 7XX XXX XXX" /></label>
           </div>

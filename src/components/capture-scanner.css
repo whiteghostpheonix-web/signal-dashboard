@@ -1,0 +1,13 @@
+.capture-scanner{display:flex;flex-direction:column;gap:8px;width:100%;margin:6px 0 12px}
+.capture-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.capture-button{min-height:40px;border:1px solid #d7deea;border-radius:8px;padding:8px 12px;background:#fff;color:#24405f;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.capture-button.primary{background:#0F62FE;border-color:#0F62FE;color:#fff}
+.capture-button:disabled{opacity:.55;cursor:wait}
+.capture-camera{border:1px solid #dce5f2;border-radius:12px;padding:10px;background:#f7faff}
+.capture-camera video{width:100%;max-height:360px;object-fit:contain;background:#101827;border-radius:8px}
+.capture-image-preview{display:block;max-width:100%;max-height:220px;object-fit:contain;border:1px solid #dce5f2;border-radius:8px;background:#f8fafc}
+.capture-status,.capture-error,.capture-note{display:block;margin:2px 0;font-size:12px;line-height:1.5}
+.capture-status{color:#2457a6}.capture-error{color:#b42336}.capture-note{color:#64748b}
+.capture-ok{color:#16804a;font-size:12px;font-weight:600}
+.capture-raw{font-size:12px;color:#475569}
+.capture-raw pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:160px;overflow:auto;background:#f8fafc;padding:8px;border-radius:6px}

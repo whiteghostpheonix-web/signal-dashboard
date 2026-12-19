@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Modal } from './Modal.jsx';
 import { ImageUploader } from './ImageUploader.jsx';
 import { api } from '../config.js';
+import CaptureScanner from './CaptureScanner.jsx';
 
 const emptyCustomer = {
   full_name: '', phone: '', nin: '', dob: '', address: '',
@@ -122,8 +123,15 @@ export function CustomerForm({ imei, onClose, onSuccess, toast }) {
         </div>
 
         <div className="form-grid">
-          <label className="field"><span>National ID — Front</span>
-            <ImageUploader value={customer.id_front_base64 || existing.id_front_url} onChange={v => updC('id_front_base64', v)} label="ID Front" /></label>
+          <div className="field"><span>National ID — Front (scan to prefill)</span>
+            <CaptureScanner mode="id" value={customer.id_front_base64 || existing.id_front_url}
+              onImage={v => updC('id_front_base64', v)}
+              onExtract={v => {
+                if (v.fullName) updC('full_name', v.fullName);
+                if (v.nin) updC('nin', v.nin);
+                if (v.dob) updC('dob', v.dob);
+              }} label="Customer national ID front" />
+          </div>
           <label className="field"><span>National ID — Back</span>
             <ImageUploader value={customer.id_back_base64 || existing.id_back_url} onChange={v => updC('id_back_base64', v)} label="ID Back" /></label>
         </div>
@@ -156,8 +164,14 @@ export function CustomerForm({ imei, onClose, onSuccess, toast }) {
               <div>
                 <label className="field"><span>Guarantor Photo</span>
                   <ImageUploader value={guarantors[i].photo || guarantors[i].existingPhoto} onChange={v => updG(i, 'photo', v)} label="Guarantor" /></label>
-                <label className="field"><span>National ID Photo</span>
-                  <ImageUploader value={guarantors[i].id_front || guarantors[i].existingId} onChange={v => updG(i, 'id_front', v)} label="Guarantor ID" /></label>
+                <div className="field"><span>National ID Photo (scan to prefill)</span>
+                  <CaptureScanner mode="id" value={guarantors[i].id_front || guarantors[i].existingId}
+                    onImage={v => updG(i, 'id_front', v)}
+                    onExtract={v => {
+                      if (v.fullName) updG(i, 'full_name', v.fullName);
+                      if (v.nin) updG(i, 'nin', v.nin);
+                    }} label={'Guarantor ' + (i + 1) + ' national ID'} />
+                </div>
               </div>
             </div>
           </div>
