@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Modal } from './Modal.jsx';
 import { api } from '../config.js';
 
-const PACKAGE_ID = /^[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+$/;
+const PACKAGE_ID = /^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)+$/;
 
 export function DeviceWhitelistForm({ imei, onClose, onSuccess, toast }) {
   const [value, setValue] = useState('');
@@ -12,7 +12,7 @@ export function DeviceWhitelistForm({ imei, onClose, onSuccess, toast }) {
 
   useEffect(() => {
     let active = true;
-    api(`/api/devices/${encodeURIComponent(imei)}/whitelist`)
+    api(\`/api/devices/\${encodeURIComponent(imei)}/whitelist\`)
       .then(result => {
         if (active) setValue((result.packages || []).join('\n'));
       })
@@ -25,7 +25,7 @@ export function DeviceWhitelistForm({ imei, onClose, onSuccess, toast }) {
 
   async function save(e) {
     e.preventDefault();
-    const packages = [...new Set(value.split(/[\\s,]+/).map(x => x.trim()).filter(Boolean))];
+    const packages = [...new Set(value.split(/[\s,]+/).map(x => x.trim()).filter(Boolean))];
     if (packages.length < 1 || packages.length > 30 || packages.some(x => !PACKAGE_ID.test(x))) {
       setError('Enter 1–30 valid Android package IDs, one per line (for example com.whatsapp).');
       return;
@@ -33,7 +33,7 @@ export function DeviceWhitelistForm({ imei, onClose, onSuccess, toast }) {
     setBusy(true);
     setError('');
     try {
-      await api(`/api/devices/${encodeURIComponent(imei)}/whitelist`, {
+      await api(\`/api/devices/\${encodeURIComponent(imei)}/whitelist\`, {
         method: 'PUT',
         body: JSON.stringify({ packages }),
       });
@@ -60,7 +60,7 @@ export function DeviceWhitelistForm({ imei, onClose, onSuccess, toast }) {
             rows={9}
             value={value}
             onChange={e => setValue(e.target.value)}
-            placeholder={'com.whatsapp\\ncom.android.dialer\\ncom.android.contacts'}
+            placeholder={'com.whatsapp\ncom.android.dialer\ncom.android.contacts'}
             disabled={loading || busy}
             style={{ width: '100%', fontFamily: 'monospace', fontSize: 13 }}
           />
