@@ -13,8 +13,8 @@ let messagingPromise;
 async function getMessagingClient() {
   if (!messagingPromise) messagingPromise = (async () => {
     const [{ initializeApp, getApps }, { getMessaging }] = await Promise.all([
-      import("https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js"),
-      import("https://www.gstatic.com/firebasejs/11.10.0/firebase-messaging.js")
+      import(/* @vite-ignore */ "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js"),
+      import(/* @vite-ignore */ "https://www.gstatic.com/firebasejs/11.10.0/firebase-messaging.js")
     ]);
     const app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
     return getMessaging(app);
@@ -31,7 +31,7 @@ export async function enableFirebasePush({ token, endpoint, apiBase }) {
   if (permission !== "granted") throw new Error("Notification permission was not granted.");
   const registration = await navigator.serviceWorker.ready;
   const messaging = await getMessagingClient();
-  const { getToken } = await import("https://www.gstatic.com/firebasejs/11.10.0/firebase-messaging.js");
+  const { getToken } = await import(/* @vite-ignore */ "https://www.gstatic.com/firebasejs/11.10.0/firebase-messaging.js");
   const fcmToken = await getToken(messaging, { vapidKey, serviceWorkerRegistration: registration });
   if (!fcmToken) throw new Error("Firebase did not return a device token.");
   const response = await fetch(apiBase + endpoint, {
@@ -46,6 +46,6 @@ export async function enableFirebasePush({ token, endpoint, apiBase }) {
 
 export async function listenForForegroundMessages(callback) {
   const messaging = await getMessagingClient();
-  const { onMessage } = await import("https://www.gstatic.com/firebasejs/11.10.0/firebase-messaging.js");
+  const { onMessage } = await import(/* @vite-ignore */ "https://www.gstatic.com/firebasejs/11.10.0/firebase-messaging.js");
   return onMessage(messaging, callback);
 }
