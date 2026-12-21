@@ -1,4 +1,37 @@
-const CACHE_NAME = 'signal-admin-shell-v1';
+
+importScripts('https://www.gstatic.com/firebasejs/11.10.0/firebase-app-compat.js');
+importScripts('https://www.gstatic.com/firebasejs/11.10.0/firebase-messaging-compat.js');
+firebase.initializeApp({
+  apiKey: "AIzaSyBjzIRBZPjaMkZWubzl8otg6KYjPGKm5lI",
+  authDomain: "signal-electronics-finance.firebaseapp.com",
+  projectId: "signal-electronics-finance",
+  storageBucket: "signal-electronics-finance.firebasestorage.app",
+  messagingSenderId: "302251261564",
+  appId: "1:302251261564:web:d119d3fd0c886aa318d3f9",
+  measurementId: "G-HJDLMPGXK3"
+});
+const firebaseMessaging = firebase.messaging();
+firebaseMessaging.onBackgroundMessage(payload => {
+  const title = payload.notification?.title || payload.data?.title || 'Signal Electronics';
+  const options = {
+    body: payload.notification?.body || payload.data?.body || 'You have a new notification.',
+    icon: '/signal-admin-icon.svg',
+    badge: '/signal-admin-icon.svg',
+    data: payload.data || {}
+  };
+  self.registration.showNotification(title, options);
+});
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  const target = event.notification.data?.screen === 'notifications' ? '/?view=notifications' : '/';
+  event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(clients => {
+    const existing = clients.find(client => new URL(client.url).origin === self.location.origin);
+    if (existing) { existing.navigate(target); return existing.focus(); }
+    return self.clients.openWindow(target);
+  }));
+});
+
+const CACHE_NAME = 'signal-admin-shell-v2';
 const SHELL_URL = '/index.html';
 const ICON_URL = '/signal-admin-icon.svg';
 const MANIFEST_URL = '/manifest.webmanifest';
