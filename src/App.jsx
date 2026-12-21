@@ -12,6 +12,7 @@ import AdminPayments from './AdminPayments.jsx';
 import AdminAccessManager from './AdminAccessManager.jsx';
 import { ToastContainer } from './components/Toast.jsx';
 import { api } from './config.js';
+import { enableFirebasePush, listenForForegroundMessages } from './firebase-notifications.js';
 
 export default function App() {
   const [view, setView] = useState('devices');
@@ -37,6 +38,9 @@ export default function App() {
   const [otpSent, setOtpSent] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState('');
+  const [notifications, setNotifications] = useState([]);
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushStatus, setPushStatus] = useState('');
 
   function toast(message, type = 'info') {
     const id = Date.now() + Math.random();
@@ -60,7 +64,27 @@ export default function App() {
     } finally { setLoading(false); }
   }
   async function loadPlans() { try { setPlans(await api('/api/plans') || []); } catch (_) {} }
+  async function loadNotifications() {
+    try { const rows = await api('/api/admin/notifications'); setNotifications(Array.isArray(rows) ? rows : []); }
+    catch (error) { toast('Notifications could not be loaded: ' + error.message, 'error'); }
+  }
+  async function enableNotifications() {
+    setPushBusy(true); setPushStatus('');
+    try {
+      const result = await enableFirebasePush({ token: authToken, endpoint: '/api/admin/push-token', apiBase: 'https://device-finance-api.whiteghostpheonix.workers.dev' });
+      await listenForForegroundMessages(payload => {
+        const data = payload.data || {};
+        setPushStatus(data.body || payload.notification?.body || 'New Signal notification received.');
+        loadNotifications();
+      });
+      setPushStatus('Notifications are enabled on this device.');
+      await loadNotifications();
+    } catch (error) { setPushStatus(error.message); }
+    finally { setPushBusy(false); }
+  }
   async function loadResellers() { try { setResellers(await api('/api/resellers') || []); } catch (_) {} }
+
+  useEffect(() => { if (authToken) loadNotifications(); }, [authToken]);
 
   useEffect(() => {
     if (!authToken) { setLoading(false); return; }
@@ -179,12 +203,27 @@ export default function App() {
       </div>
 
       <nav className="tabs">
-        {['devices', 'payments', 'plans', 'resellers', 'reports', ...(['SUPER_ADMIN', 'ADMIN'].includes(String(admin?.role || '').toUpperCase()) ? ['applications', 'commissions', 'catalog', 'repayments', 'withdrawals', 'access'] : [])].map(t => (
+        {['devices', 'payments', 'plans', 'resellers', 'reports', 'notifications', ...(['SUPER_ADMIN', 'ADMIN'].includes(String(admin?.role || '').toUpperCase()) ? ['applications', 'commissions', 'catalog', 'repayments', 'withdrawals', 'access'] : [])].map(t => (
           <button key={t} className={view === t ? 'tab active' : 'tab'} onClick={() => setView(t)}>
             {t.charAt(0).toUpperCase() + t.slice(1)}
           </button>
         ))}
       </nav>
+
+      {view === 'notifications' && (
+        <section className="card" style={{marginTop:16}}>
+          <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:12,flexWrap:'wrap'}}>
+            <h2 style={{margin:0}}>Notifications</h2>
+            <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
+              <button className="btn btn-primary" onClick={enableNotifications} disabled={pushBusy}>{pushBusy?'Enabling…':'Enable device notifications'}</button>
+              <button className="btn" onClick={loadNotifications}>Refresh</button>
+            </div>
+          </div>
+          {pushStatus && <p role="status">{pushStatus}</p>}
+          {notifications.map(item=><article key={item.id} style={{padding:'12px 0',borderBottom:'1px solid #e5e7eb'}}><strong>{item.kind}</strong><p>{item.message}</p><small>{item.created_at}</small></article>)}
+          {!notifications.length && <p>No notifications yet.</p>}
+        </section>
+      )}
 
       {view === 'devices' && (
         <>
